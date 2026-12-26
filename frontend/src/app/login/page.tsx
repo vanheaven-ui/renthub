@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Formik, Field, Form, ErrorMessage } from "formik";
 import { getMe, loginUser } from "@/lib/api";
 import { LoginSchema } from "@/validation/auth";
+import PageShapes from "@/components/PageShapes";
 import {
   ArrowLeftIcon,
   EyeIcon,
@@ -46,9 +47,7 @@ const Login = () => {
 
   return (
     <div className="relative min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-blue-50 flex items-center justify-center overflow-hidden">
-      {/* Decorative background gradients */}
-      <div className="absolute -top-32 -left-32 w-96 h-96 bg-pink-300 rounded-full mix-blend-multiply filter blur-3xl opacity-40 pointer-events-none" />
-      <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-purple-400 rounded-full mix-blend-multiply filter blur-4xl opacity-30 pointer-events-none" />
+      <PageShapes />
 
       {/* Back button */}
       <button

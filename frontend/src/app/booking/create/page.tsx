@@ -11,10 +11,11 @@ import {
   CurrencyDollarIcon,
 } from "@heroicons/react/24/solid";
 
-import { getListingById, createBooking, getMyBookings } from "@/lib/api";
-import { Listing, Booking } from "@/types";
+import { getListingById, createBooking } from "@/lib/api";
+import { Listing } from "@/types";
 import { BookingSchema } from "@/validation/booking";
 import LoadingScreen from "@/components/LoadingScreen";
+import PageShapes from "@/components/PageShapes";
 import { useAuth } from "@/app/context/AuthProvider";
 import { formatNumber } from "@/lib/formatNumbers";
 
@@ -38,11 +39,10 @@ const BookingForm: React.FC = () => {
   const { user } = useAuth();
   const [isMounted, setIsMounted] = useState(false);
   const [error, setError] = useState<string>("");
-  const [userBookings, setUserBookings] = useState<Booking[]>([]);
 
   useEffect(() => setIsMounted(true), []);
 
-  // Fetch listing details
+  // Fetch listing details (includes existing bookings for blocked dates)
   const {
     data: listing,
     isLoading,
@@ -53,19 +53,13 @@ const BookingForm: React.FC = () => {
     enabled: !!listingId && isMounted,
   });
 
-  // Fetch user's existing bookings for this listing
-  useEffect(() => {
-    if (!user || !isMounted) return;
-
-    getMyBookings()
-      .then((bookings) => {
-        const filtered = bookings.filter(
-          (b) => b.listingId === listingId && b.renterId === user.id
-        );
-        setUserBookings(filtered);
-      })
-      .catch((err) => console.error("Failed to fetch user bookings:", err));
-  }, [user, listingId, isMounted]);
+  // Active bookings that block dates (from all renters)
+  const blockedRanges = (listing?.bookings ?? [])
+    .filter((b) => b.status === "PENDING" || b.status === "CONFIRMED")
+    .map((b) => ({
+      start: new Date((b as any).startDate),
+      end: new Date((b as any).endDate),
+    }));
 
   const calculateTotal = (startDate: string, endDate: string): number => {
     if (!startDate || !endDate || !listing) return 0;
@@ -76,17 +70,10 @@ const BookingForm: React.FC = () => {
     return nights > 0 ? nights * listing.pricePerDay : 0;
   };
 
-  const hasOverlap = (
-    startDate: string,
-    endDate: string
-  ): Booking | undefined => {
+  const hasOverlap = (startDate: string, endDate: string): boolean => {
     const start = new Date(startDate);
     const end = new Date(endDate);
-    return userBookings.find((booking) => {
-      const bStart = new Date(booking.startDate);
-      const bEnd = new Date(booking.endDate);
-      return start <= bEnd && end >= bStart;
-    });
+    return blockedRanges.some(({ start: bs, end: be }) => start <= be && end >= bs);
   };
 
   const handleSubmit = async (values: {
@@ -99,15 +86,8 @@ const BookingForm: React.FC = () => {
       return;
     }
 
-    const overlappingBooking = hasOverlap(values.startDate, values.endDate);
-    if (overlappingBooking) {
-      setError(
-        `⚠️ You already have a booking from ${new Date(
-          overlappingBooking.startDate
-        ).toLocaleDateString()} to ${new Date(
-          overlappingBooking.endDate
-        ).toLocaleDateString()}. Please select different dates.`
-      );
+    if (hasOverlap(values.startDate, values.endDate)) {
+      setError("⚠️ These dates overlap with an existing booking. Please select different dates.");
       return;
     }
 
@@ -138,11 +118,8 @@ const BookingForm: React.FC = () => {
     );
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center p-4 sm:p-6 lg:p-12 overflow-hidden">
-      {/* Background */}
-      <div className="absolute inset-0 bg-gradient-to-tr from-purple-300 via-pink-200 to-blue-200 animate-gradient-slow"></div>
-      <div className="absolute -top-32 -left-32 w-96 h-96 bg-pink-300 rounded-full mix-blend-multiply filter blur-3xl opacity-40 animate-blob-1 pointer-events-none"></div>
-      <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-purple-400 rounded-full mix-blend-multiply filter blur-4xl opacity-30 animate-blob-2 pointer-events-none"></div>
+    <div className="relative min-h-screen flex items-center justify-center p-4 sm:p-6 lg:p-12 overflow-hidden bg-gradient-to-br from-purple-50 via-pink-50 to-blue-50">
+      <PageShapes />
 
       <div className="w-full max-w-6xl relative z-10 grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 bg-white/30 backdrop-blur-3xl p-8 rounded-[4rem] shadow-2xl transition-all duration-500 hover:shadow-3xl">
         {/* Left Panel */}
@@ -234,6 +211,22 @@ const BookingForm: React.FC = () => {
                       className="text-red-500 text-xs mt-2"
                     />
                   </div>
+
+                  {/* Blocked date ranges */}
+                  {blockedRanges.length > 0 && (
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm">
+                      <p className="font-semibold text-amber-800 mb-1">Unavailable Dates:</p>
+                      <ul className="space-y-0.5 text-amber-700">
+                        {blockedRanges.map((r, i) => (
+                          <li key={i}>
+                            {r.start.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                            {" — "}
+                            {r.end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
                   {/* Total Cost */}
                   <div className="flex justify-between items-center pt-4 border-t border-dashed border-gray-300 mt-6">

@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getBookingById, generatePaymentOtp, verifyOtp } from "@/lib/api";
+import PageShapes from "@/components/PageShapes";
 import { Booking, VerifyOtpPayload, VerifyOtpResponse } from "@/types";
 import LoadingScreen from "@/components/LoadingScreen";
 import OTPInput from "@/components/OTPInput";
@@ -329,9 +330,8 @@ const CheckoutPage = () => {
   // ----------------- Main Render -----------------
 
   return (
-    <div className="relative min-h-screen bg-gray-50 dark:bg-gray-900 p-4 md:p-10 overflow-hidden">
-      {/* Background Gradient Effect */}
-      <div className="absolute top-0 left-0 w-full h-1/2 bg-gradient-to-b from-purple-500/10 to-transparent pointer-events-none dark:from-purple-800/10" />
+    <div className="relative min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-blue-50 p-4 md:p-10 overflow-hidden">
+      <PageShapes />
 
       <div className="max-w-7xl mx-auto relative z-10">
         <header className="mb-10 text-center">

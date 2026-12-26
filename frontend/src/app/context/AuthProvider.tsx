@@ -6,11 +6,11 @@ import {
   useContext,
   createContext,
   ReactNode,
+  useRef,
 } from "react";
 import { useRouter } from "next/navigation";
 import { getMe, logoutUser } from "@/lib/api";
 import { User } from "@/types";
-// Import socket functions/instance
 import { initSocket, socket } from "@/lib/socket";
 
 // --- Interfaces ---
@@ -30,24 +30,53 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const router = useRouter();
+  const handlingExpiry = useRef(false);
 
-  // 1. Initial user loading and verification (Runs once on mount)
+  // Shared session-clear logic — does NOT call the logout API (session is already dead)
+  const clearSession = () => {
+    localStorage.removeItem("user");
+    setUser(null);
+    router.push("/login");
+  };
+
+  // 1. Initial user loading and verification
   useEffect(() => {
     const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      const parsedUser = JSON.parse(storedUser);
-      setUser(parsedUser);
+    if (!storedUser) return;
 
-      // Re-verify user identity with the backend to ensure session is active
-      getMe().catch(() => {
-        // If verification fails, clear local storage and state
+    const parsedUser = JSON.parse(storedUser);
+    setUser(parsedUser);
+
+    // Verify the session is still valid server-side
+    getMe()
+      .then((fresh) => setUser(fresh))
+      .catch(() => {
         localStorage.removeItem("user");
         setUser(null);
+        const publicPaths = ["/login", "/register"];
+        if (!publicPaths.some((p) => window.location.pathname.startsWith(p))) {
+          router.push("/login");
+        }
       });
-    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 2. SOCKET MANAGEMENT (Runs when 'user' state changes)
+  // 2. Listen for sessionExpired events fired by the axios interceptor
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      if (handlingExpiry.current) return;
+      if (!localStorage.getItem("user")) return; // already logged out
+      handlingExpiry.current = true;
+      clearSession();
+      setTimeout(() => { handlingExpiry.current = false; }, 3000);
+    };
+
+    window.addEventListener("sessionExpired", handleSessionExpired);
+    return () => window.removeEventListener("sessionExpired", handleSessionExpired);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 3. SOCKET MANAGEMENT (Runs when 'user' state changes)
   useEffect(() => {
     // A. Initialize the socket only if a user is logged in
     if (user) {
@@ -100,12 +129,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       await logoutUser();
     } catch {
-      // API logout failure is ignored, local session cleanup is prioritized
+      // ignored — clearSession always runs
     } finally {
-      localStorage.removeItem("user");
-      // Setting user to null triggers the socket cleanup logic in the useEffect
-      setUser(null);
-      router.push("/login");
+      clearSession();
     }
   };
 

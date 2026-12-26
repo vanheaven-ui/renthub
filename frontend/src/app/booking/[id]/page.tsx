@@ -18,6 +18,7 @@ import {
 import { getBookingById, updateBookingDates } from "@/lib/api";
 import StarRating from "@/components/StarRating";
 import LoadingScreen from "@/components/LoadingScreen";
+import PageShapes from "@/components/PageShapes";
 import type { Booking, UpdateBookingDatesParams } from "@/types";
 import { formatNumber } from "@/lib/formatNumbers";
 
@@ -304,17 +305,7 @@ const BookingDetailsPage = () => {
 
   return (
     <div className="min-h-screen relative bg-gradient-to-br from-purple-100 via-pink-50 to-blue-100 py-10 overflow-hidden">
-      {/* Animated Background Shapes */}
-      <motion.div
-        animate={{ y: [0, -20, 0], rotate: [0, 10, 0] }}
-        transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute -top-32 -left-32 w-96 h-96 bg-pink-300 rounded-full mix-blend-multiply filter blur-3xl opacity-40 pointer-events-none"
-      />
-      <motion.div
-        animate={{ y: [0, 20, 0], rotate: [0, -10, 0] }}
-        transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute -bottom-32 -right-32 w-96 h-96 bg-purple-400 rounded-full mix-blend-multiply filter blur-4xl opacity-30 pointer-events-none"
-      />
+      <PageShapes />
 
       {/* Back to My Bookings */}
       <Link href="/booking/my-bookings" passHref>

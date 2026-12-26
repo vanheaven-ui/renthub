@@ -12,18 +12,21 @@ import {
 } from "@heroicons/react/24/outline";
 import { useAuth } from "../context/AuthProvider";
 import LoadingScreen from "@/components/LoadingScreen";
+import PageShapes from "@/components/PageShapes";
 
 const MyBookingsPage = () => {
   const { user } = useAuth();
   const {
-    data: bookings,
+    data: bookingsData,
     isLoading,
     error,
-  } = useQuery<Booking[]>({
+  } = useQuery({
     queryKey: ["myBookings"],
-    queryFn: getMyBookings,
+    queryFn: () => getMyBookings(),
     enabled: !!user,
   });
+
+  const bookings = bookingsData?.bookings;
 
   if (!user) {
     return (
@@ -73,9 +76,7 @@ const MyBookingsPage = () => {
 
   return (
     <div className="relative min-h-screen bg-gradient-to-br from-purple-100 via-pink-50 to-blue-100 py-12 px-4 overflow-hidden">
-      {/* Abstract shapes from homepage */}
-      <div className="absolute -top-32 -left-32 w-96 h-96 bg-pink-300 rounded-full mix-blend-multiply filter blur-3xl opacity-40 pointer-events-none"></div>
-      <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-purple-400 rounded-full mix-blend-multiply filter blur-4xl opacity-30 pointer-events-none"></div>
+      <PageShapes />
 
       <div className="max-w-6xl mx-auto relative z-10">
         <div className="bg-white/50 backdrop-blur-md rounded-3xl p-8 shadow-2xl mb-12">

@@ -1,10 +1,9 @@
 import { Request, Response } from "express";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import { prisma } from "../lib/prisma"; 
+import { prisma } from "../lib/prisma";
 import { AuthRequest } from "../middleware/authMiddleware";
-
-const JWT_SECRET = process.env.JWT_SECRET || "your_fallback_secret";
+import { JWT_SECRET } from "../lib/jwt";
 
 export const register = async (req: Request, res: Response) => {
   if (!req.body) {

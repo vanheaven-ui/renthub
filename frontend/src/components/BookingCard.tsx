@@ -20,6 +20,7 @@ interface BookingCardProps {
   onChatClick: () => void;
   onStatusChange: (bookingId: string, status: BookingStatusEnum) => void;
   onCheckoutClick: (bookingId: string) => void;
+  onCancelClick?: (bookingId: string) => void;
 }
 
 const BookingCard = ({
@@ -28,6 +29,7 @@ const BookingCard = ({
   onChatClick,
   onStatusChange,
   onCheckoutClick,
+  onCancelClick,
 }: BookingCardProps) => {
   const { user } = useAuth();
   const router = useRouter();
@@ -290,6 +292,18 @@ const BookingCard = ({
                 Decline
               </button>
             </div>
+          )}
+
+          {/* Renter cancel — only for PENDING bookings */}
+          {!isDisabled && isRenter && booking.status === "PENDING" && onCancelClick && (
+            <button
+              onClick={() => {
+                if (confirm("Cancel this booking?")) onCancelClick(booking.id);
+              }}
+              className="w-full px-4 py-3 text-sm font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl shadow hover:bg-red-100 transition-transform duration-300 hover:scale-105"
+            >
+              Cancel Booking
+            </button>
           )}
 
           {!isDisabled && (

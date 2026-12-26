@@ -3,9 +3,15 @@ import { Server as HttpServer } from "http";
 import jwt from "jsonwebtoken";
 import * as cookie from "cookie";
 import { prisma } from "./lib/prisma";
-
-const JWT_SECRET = process.env.JWT_SECRET || "your_jwt_secret";
-const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:3000";
+import { JWT_SECRET } from "./lib/jwt";
+const FRONTEND_URL = process.env.FRONTEND_URL;
+if (!FRONTEND_URL) {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("FRONTEND_URL env var is required in production");
+  }
+  console.warn("FRONTEND_URL not set — defaulting to http://localhost:3000");
+}
+const SOCKET_ORIGIN = FRONTEND_URL || "http://localhost:3000";
 const COOKIE_NAME = process.env.AUTH_COOKIE_NAME || "token";
 
 // Maps to track users and their sockets
@@ -53,7 +59,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
   io = new Server(httpServer, {
     cors: {
-      origin: FRONTEND_URL,
+      origin: SOCKET_ORIGIN,
       credentials: true,
     },
     maxHttpBufferSize: 1e8,
@@ -61,7 +67,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
     pingInterval: 25000,
   });
 
-  console.log("⚙️ Socket.IO initialized with origin:", FRONTEND_URL);
+  console.log("⚙️ Socket.IO initialized with origin:", SOCKET_ORIGIN);
 
   // --- Authentication Middleware
   io.use((socket, next) => {
@@ -211,6 +217,13 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
     // --- Disconnect
     socket.on("disconnect", async () => {
+      // Clear all typing timeouts and notify rooms that user stopped typing
+      typingTimeouts.forEach((timeout, bookingId) => {
+        clearTimeout(timeout);
+        socket.to(bookingId).emit("userStopTyping", { userId, bookingId });
+      });
+      typingTimeouts.clear();
+
       const sockets = activeUsers.get(userId);
       if (sockets) {
         sockets.delete(socket.id);
@@ -221,9 +234,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
           // Notify all bookings this user was part of
           const bookings = await prisma.booking.findMany({
-            where: {
-              OR: [{ ownerId: userId }, { renterId: userId }],
-            },
+            where: { OR: [{ ownerId: userId }, { renterId: userId }] },
             select: { id: true, ownerId: true, renterId: true },
           });
 
@@ -238,8 +249,6 @@ export const initSocket = (httpServer: HttpServer): Server => {
         }
       }
 
-      typingTimeouts.forEach((timeout) => clearTimeout(timeout));
-      typingTimeouts.clear();
       console.log(`🔴 User disconnected: ${userId} (${socket.id})`);
     });
   });

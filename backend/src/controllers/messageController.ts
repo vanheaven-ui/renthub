@@ -1,19 +1,13 @@
 import { Request, Response } from "express";
 import { prisma } from "../lib/prisma";
-import { supabase, supabaseBucket } from "../config/supabase";
 import { activeUsers, lastSeen } from "../socket";
+import { AuthRequest } from "../middleware/authMiddleware";
 
-/**
- * Helper to convert file paths to public URLs
- * NOTE: For optimal performance, ensure this uses a hardcoded BASE_URL
- * instead of making an API call to supabase for every message.
- */
-const toPublicUrl = (filePath?: string | null) => {
+const SUPABASE_PUBLIC_BASE = `${process.env.SUPABASE_URL}/storage/v1/object/public/${process.env.SUPABASE_BUCKET_NAME || "listings"}`;
+
+const toPublicUrl = (filePath?: string | null): string | null => {
   if (!filePath) return null;
-  // Assuming supabase.storage.getPublicUrl is fast/cached on the server,
-  // but a hardcoded base URL is better if available.
-  const { data } = supabase.storage.from(supabaseBucket).getPublicUrl(filePath);
-  return data.publicUrl;
+  return `${SUPABASE_PUBLIC_BASE}/${filePath}`;
 };
 
 // --- Fetch messages (Optimized for Cursor Pagination)
@@ -75,7 +69,8 @@ export const getBookingMessages = async (req: Request, res: Response) => {
 export const sendMessage = async (req: Request, res: Response) => {
   try {
     const { bookingId, receiverId, content } = req.body;
-    const senderId = (req as any).user.userId;
+    const senderId = (req as AuthRequest).user?.userId;
+    if (!senderId) return res.status(401).json({ error: "User not authenticated" });
 
     if (!bookingId || !receiverId || !content)
       return res.status(400).json({ error: "Missing fields" });
@@ -112,38 +107,67 @@ export const sendMessage = async (req: Request, res: Response) => {
   }
 };
 
-// --- Get unread count (logs removed)
-export const getUnreadMessages = (req: Request, res: Response) => {
-  const { bookingId } = req.params;
-  const userId = (req as any).user.userId;
-  const count = 0; // Fallback to 0 since memory map not accessible here; use batch endpoint for accuracy
-  res.json({ bookingId, unreadCount: count });
+// --- Get unread count for a single booking
+export const getUnreadMessages = async (req: Request, res: Response) => {
+  try {
+    const { bookingId } = req.params;
+    const userId = (req as AuthRequest).user?.userId;
+    if (!userId) return res.status(401).json({ error: "User not authenticated" });
+
+    const count = await prisma.message.count({
+      where: { bookingId, receiverId: userId, read: false },
+    });
+
+    res.json({ bookingId, unreadCount: count });
+  } catch (err) {
+    console.error("❌ getUnreadMessages error:", err);
+    res.status(500).json({ error: "Failed to fetch unread count" });
+  }
 };
 
-// --- Batch unread counts (logs removed)
-export const getUnreadMessagesBatch = (req: Request, res: Response) => {
-  const { bookingIds } = req.body;
-  const userId = (req as any).user.userId;
-  const counts = bookingIds.map((id: string) => ({
-    bookingId: id,
-    unreadCount: 0, // Fallback; integrate with socket map if needed
-  }));
-  res.json(counts);
+// --- Batch unread counts
+export const getUnreadMessagesBatch = async (req: Request, res: Response) => {
+  try {
+    const { bookingIds } = req.body;
+    const userId = (req as AuthRequest).user?.userId;
+    if (!userId) return res.status(401).json({ error: "User not authenticated" });
+    if (!Array.isArray(bookingIds) || bookingIds.length === 0) {
+      return res.json([]);
+    }
+
+    const counts = await prisma.message.groupBy({
+      by: ["bookingId"],
+      where: {
+        bookingId: { in: bookingIds },
+        receiverId: userId,
+        read: false,
+      },
+      _count: { id: true },
+    });
+
+    const result = bookingIds.map((id: string) => ({
+      bookingId: id,
+      unreadCount: counts.find((c) => c.bookingId === id)?._count.id ?? 0,
+    }));
+
+    res.json(result);
+  } catch (err) {
+    console.error("❌ getUnreadMessagesBatch error:", err);
+    res.status(500).json({ error: "Failed to fetch unread counts" });
+  }
 };
 
-// --- Mark messages as read (DB update is now fire-and-forget)
+// --- Mark messages as read (awaited — no more fire-and-forget)
 export const markMessagesAsRead = async (req: Request, res: Response) => {
   try {
     const { bookingId } = req.params;
-    const userId = (req as any).user.userId;
+    const userId = (req as AuthRequest).user?.userId;
+    if (!userId) return res.status(401).json({ error: "User not authenticated" });
 
-    // Fire-and-forget DB update
-    prisma.message
-      .updateMany({
-        where: { bookingId, receiverId: userId, read: false },
-        data: { read: true, readAt: new Date() },
-      })
-      .catch((err) => console.error("❌ markMessagesAsRead DB error:", err));
+    await prisma.message.updateMany({
+      where: { bookingId, receiverId: userId, read: false },
+      data: { read: true, readAt: new Date() },
+    });
 
     res.json({ success: true });
   } catch (err) {

@@ -36,12 +36,24 @@ interface BackendErrorResponse {
 }
 
 // ----------------- Axios Instance -----------------
-const API_BASE = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+const API_BASE = process.env.NEXT_PUBLIC_BACKEND_URL;
+if (!API_BASE && typeof window !== "undefined") {
+  console.error("NEXT_PUBLIC_BACKEND_URL is not set. API calls will fail.");
+}
 
 const api = axios.create({
   baseURL: API_BASE,
   withCredentials: true,
 });
+
+// Dedup toasts: same message won't fire twice within 4 seconds
+const activeToastMessages = new Set<string>();
+const showErrorToastOnce = (message: string) => {
+  if (activeToastMessages.has(message)) return;
+  activeToastMessages.add(message);
+  toast.error(message, { id: message });
+  setTimeout(() => activeToastMessages.delete(message), 4000);
+};
 
 // ----------------- Centralized Error Handling -----------------
 api.interceptors.response.use(
@@ -54,32 +66,41 @@ api.interceptors.response.use(
 
     if (error.code === "ERR_NETWORK") {
       errorMessage = "Network error. Please check your internet connection.";
-      if (shouldShowToast) toast.error(errorMessage);
+      if (shouldShowToast) showErrorToastOnce(errorMessage);
     } else if (error.response) {
       const status = error.response.status;
       const backendErrorMsg = error.response.data?.message;
 
       switch (status) {
         case 400:
-          errorMessage =
-            backendErrorMsg || "Bad Request. Please check your input.";
+          errorMessage = backendErrorMsg || "Bad Request. Please check your input.";
           break;
         case 401:
           errorMessage = "Your session has expired. Please log in again.";
-          if (shouldShowToast) toast.error(errorMessage);
+          if (shouldShowToast) showErrorToastOnce(errorMessage);
+          // Fire event so AuthProvider can redirect — skip on auth pages to avoid
+          // treating a wrong-password attempt as a session expiry.
+          if (
+            typeof window !== "undefined" &&
+            !window.location.pathname.startsWith("/login") &&
+            !window.location.pathname.startsWith("/register")
+          ) {
+            window.dispatchEvent(new CustomEvent("sessionExpired"));
+          }
           break;
         case 404:
           errorMessage = backendErrorMsg || "Resource not found.";
           break;
         case 500:
-          errorMessage =
-            backendErrorMsg || "Server error. Please try again later.";
+          errorMessage = backendErrorMsg || "Server error. Please try again later.";
           break;
         default:
           errorMessage = backendErrorMsg || `Error: ${error.message}`;
       }
 
-      if (shouldShowToast && status !== 404) toast.error(errorMessage);
+      if (shouldShowToast && status !== 401 && status !== 404) {
+        showErrorToastOnce(errorMessage);
+      }
     }
 
     console.error("API call failed:", errorMessage);
@@ -120,14 +141,23 @@ export const logoutUser = async (): Promise<void> => {
 };
 
 // ----------------- Listings -----------------
-export const getListings = async (filters?: {
-  search?: string | null;
-  category?: string | null;
-  minPrice?: number | null;
-  maxPrice?: number | null;
-  location?: string | null;
-}): Promise<Listing[]> => {
-  const params: Record<string, string | number> = {};
+export interface PaginatedListings {
+  listings: Listing[];
+  pagination: { page: number; limit: number; total: number; pages: number };
+}
+
+export const getListings = async (
+  filters?: {
+    search?: string | null;
+    category?: string | null;
+    minPrice?: number | null;
+    maxPrice?: number | null;
+    location?: string | null;
+  },
+  page = 1,
+  limit = 20
+): Promise<PaginatedListings> => {
+  const params: Record<string, string | number> = { page, limit };
 
   if (filters) {
     if (filters.search) params.search = filters.search;
@@ -137,9 +167,7 @@ export const getListings = async (filters?: {
     if (filters.location) params.location = filters.location;
   }
 
-  const res: AxiosResponse<Listing[]> = await api.get("/api/listings", {
-    params,
-  });
+  const res: AxiosResponse<PaginatedListings> = await api.get("/api/listings", { params });
   return res.data;
 };
 
@@ -180,6 +208,11 @@ export const deleteListing = async (id: string): Promise<void> => {
   await api.delete(`/api/listings/${id}`);
 };
 
+export const toggleListingStatus = async (id: string): Promise<{ listing: Listing }> => {
+  const res = await api.patch<{ message: string; listing: Listing }>(`/api/listings/${id}/toggle-status`);
+  return res.data;
+};
+
 // ----------------- Bookings -----------------
 export const createBooking = async (
   payload: BookingPayload
@@ -198,9 +231,15 @@ export const getBookingById = async (bookingId: string): Promise<Booking> => {
   return res.data;
 };
 
-export const getMyBookings = async (): Promise<Booking[]> => {
-  const res: AxiosResponse<Booking[]> = await api.get(
-    "/api/bookings/my-bookings"
+export interface PaginatedBookings {
+  bookings: Booking[];
+  pagination: { page: number; limit: number; total: number; pages: number };
+}
+
+export const getMyBookings = async (page = 1, limit = 50): Promise<PaginatedBookings> => {
+  const res: AxiosResponse<PaginatedBookings> = await api.get(
+    "/api/bookings/my-bookings",
+    { params: { page, limit } }
   );
   return res.data;
 };
@@ -214,6 +253,10 @@ export const updateBookingStatus = async (
     { status }
   );
   return res.data;
+};
+
+export const cancelBooking = async (bookingId: string): Promise<void> => {
+  await api.delete(`/api/bookings/${bookingId}`);
 };
 
 export const updateBookingDates = async (params: {

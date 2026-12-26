@@ -500,6 +500,23 @@ const BookingChat = ({
                   ? `Last seen ${lastSeen}`
                   : "Offline"}
               </span>
+              {bookingDetails && (
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500">
+                  {bookingDetails.listingTitle && (
+                    <span className="font-medium text-purple-700 truncate max-w-[140px]">
+                      {bookingDetails.listingTitle}
+                    </span>
+                  )}
+                  <span>
+                    {new Date(bookingDetails.startDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                    {" – "}
+                    {new Date(bookingDetails.endDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                  </span>
+                  <span className="font-semibold text-pink-600">
+                    UGX {bookingDetails.totalPrice.toLocaleString()}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
           <button

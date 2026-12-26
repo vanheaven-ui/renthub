@@ -1,24 +1,22 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import {
   askUgandaRentalExpert,
   generateListingDescription,
 } from "../controllers/aiController";
 
-// Create a new Express router instance
 const router = Router();
 
-// ------------------------------------
-// AI Hubspot Routes for P2P Rental App
-// ------------------------------------
+const aiLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  keyGenerator: (req) => req.ip ?? "unknown",
+  message: { message: "AI request limit reached. Please wait before trying again." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
-// POST /ai-hubspot/ask-expert
-// Purpose: Allows users to ask questions to the Uganda Rental Expert AI,
-//          optionally providing a listingId for context-aware advice.
-router.post("/ask-expert", askUgandaRentalExpert);
-
-// POST /ai-hubspot/generate-description
-// Purpose: A unique P2P feature that generates a professional,
-//          locally-optimized listing description from basic input details.
-router.post("/generate-description", generateListingDescription);
+router.post("/ask-expert", aiLimiter, askUgandaRentalExpert);
+router.post("/generate-description", aiLimiter, generateListingDescription);
 
 export default router;

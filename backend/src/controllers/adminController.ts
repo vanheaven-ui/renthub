@@ -51,9 +51,10 @@ export const deleteListing = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
-    await prisma.listing.delete({
-      where: { id },
-    });
+    const listing = await prisma.listing.findUnique({ where: { id } });
+    if (!listing) return res.status(404).json({ message: "Listing not found." });
+
+    await prisma.listing.delete({ where: { id } });
 
     res.status(200).json({ message: "Listing deleted successfully." });
   } catch (error) {

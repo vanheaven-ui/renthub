@@ -1,7 +1,6 @@
 "use client";
 
 import { useAuth } from "@/app/context/AuthProvider";
-import LogoutButton from "./LogoutButton";
 import Link from "next/link";
 import {
   HomeModernIcon,
@@ -11,158 +10,166 @@ import {
   Squares2X2Icon,
   UserPlusIcon,
   ArrowRightOnRectangleIcon,
+  ArrowRightEndOnRectangleIcon,
+  XMarkIcon,
 } from "@heroicons/react/24/outline";
-import { useState, useEffect } from "react";
+import { useState, useCallback } from "react";
 import HubScoutWidget from "./HubScoutWidget";
 
 const FloatingClientButtons = () => {
-  const { user } = useAuth();
-  const [isHovering, setIsHovering] = useState(false);
-  const [isAutomatedOpen, setIsAutomatedOpen] = useState(false);
+  const { user, logout } = useAuth();
+  const [isOpen, setIsOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  // Determine the final menu state: open if hovering OR if automated
-  const isMenuOpen = isHovering || isAutomatedOpen;
+  const close = useCallback(() => setIsOpen(false), []);
+  const toggle = useCallback(() => setIsOpen((prev) => !prev), []);
 
-  // Handles closing the menu when a link is clicked
-  const handleLinkClick = () => {
-    setIsHovering(false);
-    setIsAutomatedOpen(false);
-  };
-
-  // Automated expand/collapse effect
-  useEffect(() => {
-    const interval = setInterval(() => {
-      // Only toggle if the user is not actively hovering
-      if (!isHovering) {
-        setIsAutomatedOpen((prev) => !prev);
-      }
-    }, 5000); // Toggles every 5 seconds
-
-    // Clear the interval when the component unmounts
-    return () => clearInterval(interval);
-  }, [isHovering]); // Re-run effect if isHovering changes
-
-  // If the user starts hovering, stop the automated effect
-  const handleMouseEnter = () => {
-    setIsHovering(true);
-    // Note: No need to explicitly set setIsAutomatedOpen(false) here,
-    // as the useEffect dependency array handles pausing the toggle loop.
-  };
-
-  const handleMouseLeave = () => {
-    setIsHovering(false);
+  const handleLogout = async () => {
+    setIsLoggingOut(true);
+    close();
+    try {
+      await logout();
+    } catch (err) {
+      console.error("Logout failed:", err);
+    } finally {
+      setIsLoggingOut(false);
+    }
   };
 
   return (
     <>
       <HubScoutWidget />
 
-      <div
-        className="fixed top-6 right-6 z-50 w-14 h-14"
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-      >
-        {/* Main button container */}
-        <button
-          onClick={() => setIsHovering((prev) => !prev)}
-          className="w-full h-full relative cursor-pointer"
-        >
-          {/* Main Icon that is visible when the menu is collapsed */}
-          <div
-            className={`absolute inset-0 flex items-center justify-center bg-gradient-to-r from-purple-600 to-blue-500 rounded-full shadow-lg transition-all duration-300 transform ${
-              isMenuOpen
-                ? "opacity-0 scale-0 pointer-events-none"
-                : "opacity-100 scale-100"
-            }`}
-          >
-            <Squares2X2Icon className="w-8 h-8 text-white" />
-          </div>
+      {/* Backdrop — closes menu when tapping outside on any device */}
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/20 backdrop-blur-[1px]"
+          onClick={close}
+          aria-hidden="true"
+        />
+      )}
 
-          {/* Menu of buttons that replaces the icon when expanded */}
-          <div
-            className={`absolute top-0 right-0 flex flex-col gap-3 transition-all duration-300 transform origin-top-right ${
-              isMenuOpen
-                ? "opacity-100 scale-100 pointer-events-auto"
-                : "opacity-0 scale-95 pointer-events-none"
-            }`}
+      {/* Floating nav container */}
+      <div className="fixed top-6 right-6 z-50">
+        {/* Toggle button with tooltip */}
+        <div className="relative group/toggle">
+          <button
+            onClick={toggle}
+            aria-label={isOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={isOpen}
+            className="w-14 h-14 flex items-center justify-center bg-gradient-to-r from-purple-600 to-blue-500 rounded-full shadow-lg transition-transform duration-200 hover:scale-105 active:scale-95"
           >
-            {user ? (
-              // Links for LOGGED-IN users
-              <>
-                <Link
-                  href="/"
-                  onClick={handleLinkClick}
-                  className="flex items-center gap-2 px-6 py-3 bg-green-500 text-white font-semibold rounded-full shadow-lg transition-all duration-200 ease-in-out transform hover:scale-105 active:scale-95"
-                >
-                  Home
-                  <HomeModernIcon className="w-5 h-5" />
-                </Link>
-                <Link
-                  href="/booking/my-bookings"
-                  onClick={handleLinkClick}
-                  className="flex items-center gap-2 px-6 py-3 bg-purple-600 text-white font-semibold rounded-full shadow-lg transition-all duration-200 ease-in-out transform hover:scale-105 active:scale-95"
-                >
-                  My Bookings
-                  <ListBulletIcon className="w-5 h-5" />
-                </Link>
-                {user.role === "OWNER" && (
-                  <>
-                    <Link
-                      href="/listing/my-listings"
-                      onClick={handleLinkClick}
-                      className="flex items-center gap-2 px-6 py-3 bg-blue-500 text-white font-semibold rounded-full shadow-lg transition-all duration-200 ease-in-out transform hover:scale-105 active:scale-95"
-                    >
-                      My Listings
-                      <BuildingOfficeIcon className="w-5 h-5" />
-                    </Link>
-                    <Link
-                      href="/listing/create"
-                      onClick={handleLinkClick}
-                      className="flex items-center gap-2 px-6 py-3 bg-pink-500 text-white font-semibold rounded-full shadow-lg transition-all duration-200 ease-in-out transform hover:scale-105 active:scale-95"
-                    >
-                      Create Listing
-                      <PlusIcon className="w-5 h-5" />
-                    </Link>
-                  </>
-                )}
-              </>
+            {isOpen ? (
+              <XMarkIcon className="w-7 h-7 text-white" />
             ) : (
-              // Links for LOGGED-OUT users
-              <>
-                <Link
-                  href="/"
-                  onClick={handleLinkClick}
-                  className="flex items-center gap-2 px-6 py-3 bg-green-500 text-white font-semibold rounded-full shadow-lg transition-all duration-200 ease-in-out transform hover:scale-105 active:scale-95"
-                >
-                  Home
-                  <HomeModernIcon className="w-5 h-5" />
-                </Link>
-                <Link
-                  href="/login"
-                  onClick={handleLinkClick}
-                  className="flex items-center gap-2 px-6 py-3 bg-purple-600 text-white font-semibold rounded-full shadow-lg transition-all duration-200 ease-in-out transform hover:scale-105 active:scale-95"
-                >
-                  Log In
-                  <ArrowRightOnRectangleIcon className="w-5 h-5" />
-                </Link>
-                <Link
-                  href="/register"
-                  onClick={handleLinkClick}
-                  className="flex items-center gap-2 px-6 py-3 bg-blue-500 text-white font-semibold rounded-full shadow-lg transition-all duration-200 ease-in-out transform hover:scale-105 active:scale-95"
-                >
-                  Register
-                  <UserPlusIcon className="w-5 h-5" />
-                </Link>
-              </>
+              <Squares2X2Icon className="w-7 h-7 text-white" />
             )}
-          </div>
-        </button>
-      </div>
+          </button>
 
-      {/* 3. Logout Button - Assumed to be bottom-RIGHT (this component needs to be updated if LogoutButton is fixed bottom-right, otherwise it will still overlap HubScout) */}
-      {user && <LogoutButton />}
+          {/* Tooltip — only visible when menu is closed */}
+          {!isOpen && (
+            <div
+              className="absolute right-16 top-1/2 -translate-y-1/2 pointer-events-none
+                opacity-0 group-hover/toggle:opacity-100
+                transition-opacity duration-150 ease-out"
+            >
+              <div className="relative whitespace-nowrap bg-gray-900 text-white text-xs font-medium px-3 py-1.5 rounded-lg shadow-lg">
+                Open menu
+                {/* Arrow pointing right */}
+                <span className="absolute right-0 top-1/2 translate-x-full -translate-y-1/2 border-4 border-transparent border-l-gray-900" />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Menu items */}
+        <div
+          className={`absolute top-16 right-0 flex flex-col gap-2 origin-top-right
+            transition-[opacity,transform] duration-200 ease-out
+            ${isOpen
+              ? "opacity-100 scale-100 translate-y-0 pointer-events-auto"
+              : "opacity-0 scale-95 -translate-y-1 pointer-events-none"
+            }`}
+        >
+          {user ? (
+            <>
+              <NavLink href="/" onClick={close} color="bg-green-500">
+                <HomeModernIcon className="w-5 h-5" />
+                Home
+              </NavLink>
+
+              <NavLink href="/booking/my-bookings" onClick={close} color="bg-purple-600">
+                <ListBulletIcon className="w-5 h-5" />
+                My Bookings
+              </NavLink>
+
+              {user.role === "OWNER" && (
+                <>
+                  <NavLink href="/listing/my-listings" onClick={close} color="bg-blue-500">
+                    <BuildingOfficeIcon className="w-5 h-5" />
+                    My Listings
+                  </NavLink>
+
+                  <NavLink href="/listing/create" onClick={close} color="bg-pink-500">
+                    <PlusIcon className="w-5 h-5" />
+                    Create Listing
+                  </NavLink>
+                </>
+              )}
+
+              {/* Logout absorbed into menu — no more conflicting fixed button */}
+              <button
+                onClick={handleLogout}
+                disabled={isLoggingOut}
+                className="flex items-center gap-2 px-5 py-3 bg-red-500 text-white text-sm font-semibold rounded-full shadow-lg transition-all duration-200 hover:bg-red-600 hover:scale-105 active:scale-95 disabled:opacity-60 whitespace-nowrap"
+              >
+                <ArrowRightEndOnRectangleIcon className="w-5 h-5" />
+                {isLoggingOut ? "Logging out..." : "Logout"}
+              </button>
+            </>
+          ) : (
+            <>
+              <NavLink href="/" onClick={close} color="bg-green-500">
+                <HomeModernIcon className="w-5 h-5" />
+                Home
+              </NavLink>
+
+              <NavLink href="/login" onClick={close} color="bg-purple-600">
+                <ArrowRightOnRectangleIcon className="w-5 h-5" />
+                Log In
+              </NavLink>
+
+              <NavLink href="/register" onClick={close} color="bg-blue-500">
+                <UserPlusIcon className="w-5 h-5" />
+                Register
+              </NavLink>
+            </>
+          )}
+        </div>
+      </div>
     </>
   );
 };
+
+// Reusable nav link pill
+const NavLink = ({
+  href,
+  onClick,
+  color,
+  children,
+}: {
+  href: string;
+  onClick: () => void;
+  color: string;
+  children: React.ReactNode;
+}) => (
+  <Link
+    href={href}
+    onClick={onClick}
+    className={`flex items-center gap-2 px-5 py-3 ${color} text-white text-sm font-semibold rounded-full shadow-lg transition-all duration-200 hover:opacity-90 hover:scale-105 active:scale-95 whitespace-nowrap`}
+  >
+    {children}
+  </Link>
+);
 
 export default FloatingClientButtons;

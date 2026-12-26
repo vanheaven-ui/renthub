@@ -5,6 +5,7 @@ import Providers from "./providers";
 import { AuthProvider } from "./context/AuthProvider";
 import FloatingClientButtons from "../components/FloatingClientButtons";
 import ToastProvider from "../components/ToastProvider";
+import ErrorBoundary from "../components/ErrorBoundary";
 
 const dmSans = DM_Sans({ subsets: ["latin"] });
 
@@ -23,7 +24,9 @@ export default function RootLayout({
       <body className={dmSans.className}>
         <Providers>
           <AuthProvider>
-            <main>{children}</main>
+            <ErrorBoundary>
+              <main>{children}</main>
+            </ErrorBoundary>
             <FloatingClientButtons />
             <ToastProvider />
           </AuthProvider>

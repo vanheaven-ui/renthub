@@ -4,7 +4,7 @@ import { HomeModernIcon, ArrowRightIcon } from "@heroicons/react/24/outline"; //
 import Link from "next/link";
 import { motion } from "framer-motion";
 
-const MotionLink = motion(Link);
+const MotionLink = motion.create(Link);
 
 const OwnerCallToAction = () => (
   <section className="py-20 px-6 bg-gradient-to-r from-blue-600 to-purple-600 relative overflow-hidden">

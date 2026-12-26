@@ -71,6 +71,7 @@ export const createListing = async (
         images: uploadedImages,
         ownerId: req.user.userId,
         category,
+        status: "APPROVED", // Auto-approve; admin can suspend via admin panel
       },
       include: { owner: true, bookings: true },
     });
@@ -90,16 +91,15 @@ export const createListing = async (
 };
 
 /**
- * Helper to convert file paths to public URLs
+ * Construct deterministic public URLs without an API call.
+ * Supabase public URLs follow a fixed pattern — no round-trip needed.
  */
-const toPublicUrls = (filePaths: string[]) => {
-  return filePaths.map((filePath) => {
-    const { data } = supabase.storage
-      .from(supabaseBucket)
-      .getPublicUrl(filePath);
-    return data.publicUrl;
-  });
-};
+const SUPABASE_PUBLIC_BASE = `${process.env.SUPABASE_URL}/storage/v1/object/public/${process.env.SUPABASE_BUCKET_NAME || "listings"}`;
+
+const toPublicUrls = (filePaths: string[]): string[] =>
+  filePaths.map((p) =>
+    p.startsWith("http") ? p : `${SUPABASE_PUBLIC_BASE}/${p}`
+  );
 
 /**
  * Get all listings with optional filters and public URLs
@@ -107,8 +107,12 @@ const toPublicUrls = (filePaths: string[]) => {
 export const getListings = async (req: AuthRequest, res: Response) => {
   try {
     const { search, category, minPrice, maxPrice, location } = req.query;
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const skip = (page - 1) * limit;
     const userId = req.user?.userId;
-    const where: any = {};
+
+    const where: any = { status: "APPROVED" };
 
     if (search)
       where.OR = [
@@ -116,7 +120,7 @@ export const getListings = async (req: AuthRequest, res: Response) => {
         { description: { contains: String(search), mode: "insensitive" } },
       ];
 
-    if (category) where.category = String(category);
+    if (category) where.category = { equals: String(category), mode: "insensitive" };
     if (location)
       where.location = { contains: String(location), mode: "insensitive" };
     if (minPrice || maxPrice) {
@@ -125,14 +129,19 @@ export const getListings = async (req: AuthRequest, res: Response) => {
       if (maxPrice) where.pricePerDay.lte = Number(maxPrice);
     }
 
-    const listings = await prisma.listing.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      include: {
-        owner: { select: { id: true, name: true, profilePicture: true } },
-        bookings: { select: { renterId: true, status: true } },
-      },
-    });
+    const [listings, total] = await Promise.all([
+      prisma.listing.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+        include: {
+          owner: { select: { id: true, name: true, profilePicture: true } },
+          bookings: { select: { renterId: true, status: true } },
+        },
+      }),
+      prisma.listing.count({ where }),
+    ]);
 
     let bookedListingIds: string[] = [];
     if (userId) {
@@ -149,15 +158,13 @@ export const getListings = async (req: AuthRequest, res: Response) => {
       alreadyBooked: bookedListingIds.includes(listing.id),
     }));
 
-    res.status(200).json(listingsWithUrls);
+    res.status(200).json({
+      listings: listingsWithUrls,
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+    });
   } catch (error) {
     console.error("Error in getListings:", error);
-    res
-      .status(500)
-      .json({
-        message: "Internal server error",
-        error: (error as Error).message,
-      });
+    res.status(500).json({ message: "Internal server error", error: (error as Error).message });
   }
 };
 
@@ -175,7 +182,7 @@ export const getListingById = async (req: AuthRequest, res: Response) => {
       where: { id },
       include: {
         owner: { select: { id: true, name: true, profilePicture: true } },
-        bookings: { select: { renterId: true, status: true } },
+        bookings: { select: { renterId: true, status: true, startDate: true, endDate: true } },
       },
     });
 
@@ -221,7 +228,7 @@ export const getMyListings = async (req: AuthRequest, res: Response) => {
       orderBy: { createdAt: "desc" },
       include: {
         owner: { select: { id: true, name: true, profilePicture: true } },
-        bookings: { select: { renterId: true, status: true, createdAt: true } },
+        bookings: { select: { renterId: true, status: true, createdAt: true, paymentStatus: true, totalPrice: true } },
       },
     });
 
@@ -322,11 +329,61 @@ export const editListing = async (req: EditListingRequest, res: Response) => {
       });
   } catch (error) {
     console.error("Error in editListing:", error);
-    res
-      .status(500)
-      .json({
-        message: "Internal server error",
-        error: (error as Error).message,
-      });
+    res.status(500).json({ message: "Internal server error", error: (error as Error).message });
+  }
+};
+
+/**
+ * Toggle listing status between APPROVED and SUSPENDED (Owner only)
+ */
+export const toggleListingStatus = async (req: AuthRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    if (!req.user?.userId)
+      return res.status(401).json({ message: "User not authenticated" });
+
+    const listing = await prisma.listing.findUnique({ where: { id } });
+    if (!listing) return res.status(404).json({ message: "Listing not found" });
+    if (listing.ownerId !== req.user.userId)
+      return res.status(403).json({ message: "Unauthorized: Not the owner" });
+
+    const newStatus = listing.status === "APPROVED" ? "SUSPENDED" : "APPROVED";
+    const updated = await prisma.listing.update({
+      where: { id },
+      data: { status: newStatus },
+    });
+
+    res.status(200).json({ message: `Listing ${newStatus.toLowerCase()}`, listing: updated });
+  } catch (error) {
+    console.error("Error in toggleListingStatus:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+/**
+ * Delete a listing (Owner only)
+ */
+export const deleteListing = async (req: AuthRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    if (!req.user?.userId)
+      return res.status(401).json({ message: "User not authenticated" });
+
+    const listing = await prisma.listing.findUnique({ where: { id } });
+    if (!listing) return res.status(404).json({ message: "Listing not found" });
+    if (listing.ownerId !== req.user.userId)
+      return res.status(403).json({ message: "Unauthorized: Not the owner" });
+
+    // Remove images from Supabase
+    if (listing.images.length > 0) {
+      await supabase.storage.from(supabaseBucket).remove(listing.images);
+    }
+
+    await prisma.listing.delete({ where: { id } });
+
+    res.status(200).json({ message: "Listing deleted successfully" });
+  } catch (error) {
+    console.error("Error in deleteListing:", error);
+    res.status(500).json({ message: "Internal server error", error: (error as Error).message });
   }
 };

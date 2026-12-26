@@ -33,15 +33,10 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
   >({
     mutationFn: (payload) => createReview(listingId, payload),
     onSuccess: (newReview) => {
-      // 1. Call the new prop, passing the full Review object to the parent
-      onReviewSubmitted(newReview); 
-      
-      toast.success(
-        "Review submitted successfully! Thank you for your feedback."
-      );
-      // 2. Invalidate to update the listing cache for next time, but the UI is already updated via the callback.
-      queryClient.invalidateQueries({ queryKey: ["listing", listingId] }); 
-      queryClient.invalidateQueries({ queryKey: ["booking", newReview.id] }); // Invalidate the booking to ensure the `userReview` state is eventually consistent if the user refreshes/navigates back
+      onReviewSubmitted(newReview);
+      toast.success("Review submitted successfully! Thank you for your feedback.");
+      queryClient.invalidateQueries({ queryKey: ["listing", listingId] });
+      queryClient.invalidateQueries({ queryKey: ["reviews", listingId] });
     },
     onError: (err) => {
       toast.error(err.message || "Failed to submit review.");

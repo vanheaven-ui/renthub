@@ -100,6 +100,7 @@ export interface Booking {
 export interface BookingDetails {
   id: string;
   listingId: string;
+  listingTitle?: string;
   renterId: string;
   renterName: string;
   renterProfile?: string | null;

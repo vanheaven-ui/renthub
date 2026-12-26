@@ -1,8 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma";
-
-const JWT_SECRET = process.env.JWT_SECRET || "my_fallback_secret";
+import { JWT_SECRET } from "../lib/jwt";
 
 // Update the AuthRequest interface to include the 'lastSeen' property
 export interface AuthRequest extends Request {

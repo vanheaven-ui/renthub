@@ -1,7 +1,18 @@
 import { motion } from "framer-motion";
-import { StarIcon, MapPinIcon } from "@heroicons/react/24/outline";
+import { StarIcon, MapPinIcon, PhotoIcon } from "@heroicons/react/24/outline";
 import Image from "next/image";
+import { useState } from "react";
 import { Listing } from "@/types";
+
+const HoverImage = ({ src, alt }: { src: string; alt: string }) => {
+  const [err, setErr] = useState(false);
+  if (err) return <div className="w-full h-full rounded-md bg-gray-700/60" />;
+  return (
+    <div className="relative w-full h-full rounded-md overflow-hidden">
+      <Image src={src} alt={alt} fill className="object-cover" onError={() => setErr(true)} />
+    </div>
+  );
+};
 
 export default function ListingCard({
   listing,
@@ -14,6 +25,9 @@ export default function ListingCard({
   setHoveredListing: (id: string | null) => void;
   onClick: () => void;
 }) {
+  const [imgError, setImgError] = useState(false);
+  const primaryImage = listing.images[0];
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -24,27 +38,25 @@ export default function ListingCard({
       onClick={onClick}
       className="relative bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden cursor-pointer transition hover:shadow-2xl hover:-translate-y-1 transform duration-300"
     >
-      <div className="relative w-full h-56">
-        <Image
-          src={listing.images[0] || "/placeholder.jpg"}
-          alt={listing.title}
-          fill
-          className="object-cover w-full h-full"
-        />
-        {hoveredListing === listing.id && listing.images.length > 1 && (
+      <div className="relative w-full h-56 bg-gray-100">
+        {primaryImage && !imgError ? (
+          <Image
+            src={primaryImage}
+            alt={listing.title}
+            fill
+            className="object-cover w-full h-full"
+            onError={() => setImgError(true)}
+          />
+        ) : (
+          <div className="flex flex-col items-center justify-center w-full h-full text-gray-400 gap-2">
+            <PhotoIcon className="w-12 h-12" />
+            <span className="text-xs font-medium">No image available</span>
+          </div>
+        )}
+        {hoveredListing === listing.id && listing.images.length > 1 && !imgError && (
           <div className="absolute inset-0 grid grid-cols-3 gap-1 p-2 bg-black/40">
             {listing.images.slice(1, 4).map((img, idx) => (
-              <div
-                key={idx}
-                className="relative w-full h-full rounded-md overflow-hidden"
-              >
-                <Image
-                  src={img}
-                  alt={`${listing.title}-${idx + 1}`}
-                  fill
-                  className="object-cover w-full h-full"
-                />
-              </div>
+              <HoverImage key={idx} src={img} alt={`${listing.title}-${idx + 1}`} />
             ))}
           </div>
         )}

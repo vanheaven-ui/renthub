@@ -6,11 +6,13 @@ let socket: Socket;
 export const connectSocket = (): Socket => {
   if (!socket || !socket.connected) {
     socket = socketIOClient(process.env.NEXT_PUBLIC_BACKEND_URL!, {
-      withCredentials: true, // Important for cookie-based auth
-      autoConnect: false, // Prevent auto-connect on instantiation
+      withCredentials: true,
+      autoConnect: false,
       reconnection: true,
-      reconnectionAttempts: 5,
-      reconnectionDelay: 2000,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 10000, // Exponential backoff, capped at 10s
+      randomizationFactor: 0.5,
       transports: ["websocket"],
     });
   }

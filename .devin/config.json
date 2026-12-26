@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "deny": [
+      "Exec(git commit)",
+      "Exec(git push)",
+      "Exec(git merge)",
+      "Exec(git rebase)",
+      "Exec(git reset)",
+      "Exec(gh pr create)",
+      "Exec(gh pr merge)",
+      "Exec(vercel)",
+      "Exec(npx prisma migrate)",
+      "Exec(npx prisma db)",
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.production)"
+    ]
+  }
+}

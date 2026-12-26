@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState, useCallback, useEffect, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+import { useRef, useState, useCallback, useEffect } from "react";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { getListings, getMyListings } from "@/lib/api";
 import { useAuth } from "./context/AuthProvider";
@@ -31,20 +31,50 @@ const categories = [
   "Penthouse",
 ];
 
+const ListingCardSkeleton = () => (
+  <div className="flex-none snap-start" style={{ minWidth: "20rem", maxWidth: "24rem" }}>
+    <div className="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden animate-pulse">
+      <div className="w-full h-56 bg-gray-200" />
+      <div className="p-4 space-y-3">
+        <div className="h-5 bg-gray-200 rounded-full w-3/4" />
+        <div className="h-4 bg-gray-200 rounded-full w-1/2" />
+        <div className="h-6 bg-gray-200 rounded-full w-2/3" />
+      </div>
+    </div>
+  </div>
+);
+
 const HomePage = () => {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user } = useAuth();
 
   const listingsRef = useRef<HTMLDivElement>(null);
   const [hoveredListing, setHoveredListing] = useState<string | null>(null);
-  const [filters, setFilters] = useState<FilterOptions>({
-    category: null,
-    minPrice: null,
-    maxPrice: null,
-    search: null,
-    location: null,
-  });
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
+
+  // Initialize filters from URL search params for shareable/bookmarkable URLs
+  const [filters, setFilters] = useState<FilterOptions>(() => ({
+    category: searchParams.get("category"),
+    minPrice: searchParams.get("minPrice") ? Number(searchParams.get("minPrice")) : null,
+    maxPrice: searchParams.get("maxPrice") ? Number(searchParams.get("maxPrice")) : null,
+    search: searchParams.get("search"),
+    location: searchParams.get("location"),
+  }));
+  const [activeCategory, setActiveCategory] = useState<string | null>(
+    searchParams.get("category")
+  );
+
+  // Sync filters to URL without triggering Next.js navigation (no page reload)
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (filters.category) params.set("category", filters.category);
+    if (filters.minPrice != null) params.set("minPrice", String(filters.minPrice));
+    if (filters.maxPrice != null) params.set("maxPrice", String(filters.maxPrice));
+    if (filters.search) params.set("search", filters.search);
+    if (filters.location) params.set("location", filters.location);
+    const qs = params.toString();
+    window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
+  }, [filters]);
 
   const handleCategorySelect = (category: string | null) => {
     setActiveCategory(category);
@@ -59,15 +89,26 @@ const HomePage = () => {
     scrollToListings();
   };
 
+  const activeFilterCount = [
+    filters.search,
+    filters.location,
+    filters.minPrice != null ? filters.minPrice : null,
+    filters.maxPrice != null ? filters.maxPrice : null,
+  ].filter(Boolean).length;
+
   const {
-    data: listings = [],
+    data: listingsData,
     isLoading: listingsLoading,
+    isFetching: listingsFetching,
     error: listingsError,
     refetch: refetchListings,
-  } = useQuery<Listing[]>({
+  } = useQuery<{ listings: Listing[]; pagination: { total: number; pages: number } }>({
     queryKey: ["listings", filters],
-    queryFn: () => getListings(filters),
+    queryFn: () => getListings(filters) as any,
+    placeholderData: keepPreviousData,
   });
+
+  const listings = listingsData?.listings ?? [];
 
   const {
     data: myListings = [],
@@ -82,9 +123,8 @@ const HomePage = () => {
 
   const activeListings = myListings.length;
   const totalEarnings = myListings.reduce((sum, listing) => {
-    const confirmed =
-      listing.bookings?.filter((b) => b.status === "CONFIRMED") || [];
-    return sum + confirmed.reduce((sub, b) => sub + (b.totalAmount || 0), 0);
+    const paid = listing.bookings?.filter((b) => b.paymentStatus === "PAID") || [];
+    return sum + paid.reduce((sub, b) => sub + (b.totalPrice || 0), 0);
   }, 0);
 
   const bookingsThisMonth = myListings.reduce((sum, listing) => {
@@ -101,27 +141,8 @@ const HomePage = () => {
     return sum + count;
   }, 0);
 
-  // ✅ Memoized frontend filtering for instant UI response
-  const filteredListings = useMemo(() => {
-    return listings.filter((l) => {
-      if (filters.category && l.category !== filters.category) return false;
-      if (filters.minPrice !== null && l.pricePerDay < filters.minPrice)
-        return false;
-      if (filters.maxPrice !== null && l.pricePerDay > filters.maxPrice)
-        return false;
-      if (
-        filters.search &&
-        !l.title.toLowerCase().includes(filters.search.toLowerCase())
-      )
-        return false;
-      if (
-        filters.location &&
-        !l.location.toLowerCase().includes(filters.location.toLowerCase())
-      )
-        return false;
-      return true;
-    });
-  }, [listings, filters]);
+  // Backend handles all filtering — use results directly
+  const filteredListings = listings;
 
   const scrollToListings = useCallback(() => {
     if (listingsRef.current) {
@@ -148,7 +169,8 @@ const HomePage = () => {
     }
   }, [scrollToListings]);
 
-  if (listingsLoading || myListingsLoading)
+  // Only full-page load for owner dashboard initial fetch
+  if (myListingsLoading)
     return <LoadingScreen message="Loading the RentHub experience..." />;
   if (listingsError || myListingsError)
     return (
@@ -228,13 +250,20 @@ const HomePage = () => {
         <div className="flex space-x-3 px-6 container mx-auto w-fit">
           <button
             onClick={() => handleCategorySelect(null)}
-            className={`flex-shrink-0 px-4 py-2 text-sm font-semibold rounded-full transition-all ${
+            className={`flex-shrink-0 px-4 py-2 text-sm font-semibold rounded-full transition-all flex items-center gap-1.5 ${
               activeCategory === null
                 ? "bg-purple-600 text-white shadow-lg"
                 : "bg-gray-100 text-gray-700 hover:bg-gray-200"
             }`}
           >
             All Listings
+            {activeFilterCount > 0 && (
+              <span className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-xs font-bold ${
+                activeCategory === null ? "bg-white text-purple-700" : "bg-purple-600 text-white"
+              }`}>
+                {activeFilterCount}
+              </span>
+            )}
           </button>
           {categories.map((category) => (
             <button
@@ -258,13 +287,46 @@ const HomePage = () => {
         className="container mx-auto p-6 relative z-10"
         id="listings"
       >
-        <h2 className="text-3xl font-bold text-purple-800 mb-6">
-          {activeCategory
-            ? `Explore ${activeCategory}s`
-            : "All Featured Rentals"}
-        </h2>
-        <div className="flex space-x-6 overflow-x-auto scroll-smooth px-2 py-4 snap-x snap-mandatory scrollbar-thin scrollbar-thumb-purple-400 scrollbar-track-gray-100">
-          {filteredListings.length === 0 ? (
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-3xl font-bold text-purple-800">
+            {activeCategory
+              ? `Explore ${activeCategory}s`
+              : "All Featured Rentals"}
+          </h2>
+          {listingsFetching && !listingsLoading && (
+            <div className="flex items-center gap-2 text-sm text-purple-600 font-medium">
+              <svg
+                className="animate-spin w-4 h-4"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                />
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                />
+              </svg>
+              Updating...
+            </div>
+          )}
+        </div>
+        <div
+          className={`flex space-x-6 overflow-x-auto scroll-smooth px-2 py-4 snap-x snap-mandatory scrollbar-thin scrollbar-thumb-purple-400 scrollbar-track-gray-100 transition-opacity duration-300 ${
+            listingsFetching && !listingsLoading ? "opacity-50 pointer-events-none" : "opacity-100"
+          }`}
+        >
+          {listingsLoading ? (
+            Array.from({ length: 6 }).map((_, i) => <ListingCardSkeleton key={i} />)
+          ) : filteredListings.length === 0 ? (
             <p className="text-center text-gray-500 py-10 text-xl flex-shrink-0 w-full bg-white rounded-xl shadow-inner">
               😔 No listings match your current filters. Try broadening your
               search!

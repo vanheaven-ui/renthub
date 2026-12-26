@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
@@ -48,6 +49,11 @@ model Listing {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([ownerId])
+  @@index([status])
+  @@index([category])
+  @@index([createdAt])
 }
 
 model Booking {
@@ -74,6 +80,12 @@ model Booking {
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
   PaymentOtp PaymentOtp?
+
+  @@index([renterId])
+  @@index([ownerId])
+  @@index([listingId])
+  @@index([status])
+  @@index([createdAt])
 }
 
 model Message {
@@ -85,10 +97,14 @@ model Message {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   read       Boolean   @default(false)
-  readAt     DateTime? // Added for read receipts
+  readAt     DateTime?
   booking    Booking   @relation(fields: [bookingId], references: [id])
   sender     User      @relation("SentMessages", fields: [senderId], references: [id])
   receiver   User      @relation("ReceivedMessages", fields: [receiverId], references: [id])
+
+  @@index([bookingId])
+  @@index([receiverId, read])
+  @@index([createdAt])
 }
 
 model Review {

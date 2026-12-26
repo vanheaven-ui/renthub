@@ -17,6 +17,11 @@ export const createReview = async (req: AuthRequest, res: Response) => {
         .json({ message: "Please provide a listingId, rating, and comment." });
     }
 
+    const ratingNum = Number(rating);
+    if (!Number.isInteger(ratingNum) || ratingNum < 1 || ratingNum > 5) {
+      return res.status(400).json({ message: "Rating must be a whole number between 1 and 5." });
+    }
+
     // 1. Check if the user has a completed booking for this listing
     const completedBooking = await prisma.booking.findFirst({
       where: {

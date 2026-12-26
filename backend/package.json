@@ -11,6 +11,9 @@
     "migrate:deploy": "prisma migrate deploy",
     "postinstall": "prisma generate"
   },
+  "engines": {
+    "node": ">=18.17.0"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",

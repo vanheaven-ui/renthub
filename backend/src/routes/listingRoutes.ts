@@ -5,27 +5,31 @@ import {
   getListings,
   getListingById,
   getMyListings,
-  editListing, 
+  editListing,
+  deleteListing,
+  toggleListingStatus,
 } from "../controllers/listingController";
 import multer from "multer";
 
 const router = Router();
 const storage = multer.memoryStorage();
-const upload = multer({ storage });
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB per file
+  fileFilter: (_req, file, cb) => {
+    if (!file.mimetype.startsWith("image/")) {
+      return cb(new Error("Only image files are allowed"));
+    }
+    cb(null, true);
+  },
+});
 
-// POST /listings
 router.post("/", authenticateToken, upload.array("images", 5), createListing);
-
-// PATCH /listings/:id <-- new route for editing
+router.patch("/:id/toggle-status", authenticateToken, toggleListingStatus);
 router.patch("/:id", authenticateToken, upload.array("images", 5), editListing);
-
-// GET /listings
+router.delete("/:id", authenticateToken, deleteListing);
 router.get("/", getListings);
-
-// GET /listings/my-listings
 router.get("/my-listings", authenticateToken, getMyListings);
-
-// GET /listings/:id
 router.get("/:id", getListingById);
 
 export default router;

@@ -7,11 +7,12 @@ import {
   XMarkIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
-  ArrowLongLeftIcon, 
+  ArrowLongLeftIcon,
+  CalendarDaysIcon,
 } from "@heroicons/react/24/outline";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { useState } from "react";
+import { use, useEffect, useState } from "react";
 import LoadingScreen from "@/components/LoadingScreen";
 import ImageWithLoader from "@/components/ImageWithLoader";
 import { formatNumber } from "@/lib/formatNumbers";
@@ -32,8 +33,8 @@ const UgxBadge = ({ className }: { className?: string }) => (
 
 // ----------------- Main ListingPage Component -----------------
 
-const ListingPage = ({ params }: { params: { id: string } }) => {
-  const { id } = params;
+const ListingPage = ({ params }: { params: Promise<{ id: string }> }) => {
+  const { id } = use(params);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const {
@@ -55,6 +56,21 @@ const ListingPage = ({ params }: { params: { id: string } }) => {
     queryFn: () => getListingReviews(id),
     enabled: !!listing,
   });
+
+  // Must be before any early returns — Rules of Hooks
+  useEffect(() => {
+    if (lightboxIndex === null || !listing) return;
+    const count = listing.images.length;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft")
+        setLightboxIndex((p) => (p !== null ? (p - 1 + count) % count : 0));
+      else if (e.key === "ArrowRight")
+        setLightboxIndex((p) => (p !== null ? (p + 1) % count : 0));
+      else if (e.key === "Escape") setLightboxIndex(null);
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [lightboxIndex, listing?.images.length]);
 
   if (isLoading) return <LoadingScreen message="Loading listing details..." />;
   if (error || !listing)
@@ -82,6 +98,101 @@ const ListingPage = ({ params }: { params: { id: string } }) => {
 
   return (
     <div className="relative min-h-screen bg-gradient-to-br from-purple-100 via-pink-50 to-blue-100 py-10 overflow-hidden">
+
+      {/* ── Fullscreen Lightbox ── rendered at root so no overflow-hidden parent clips it */}
+      <AnimatePresence>
+        {lightboxIndex !== null && (
+          <motion.div
+            className="fixed inset-0 z-[100] flex flex-col bg-black/90 backdrop-blur-sm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={closeLightbox}
+          >
+            {/* Top bar: counter + close */}
+            <div
+              className="flex items-center justify-between px-5 py-4 flex-shrink-0"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="text-white/70 text-sm font-medium select-none">
+                {lightboxIndex + 1} / {listing.images.length}
+              </span>
+              <button
+                onClick={closeLightbox}
+                className="text-white p-2 rounded-full bg-white/10 hover:bg-white/20 transition"
+                aria-label="Close"
+              >
+                <XMarkIcon className="w-6 h-6" />
+              </button>
+            </div>
+
+            {/* Middle: prev · image · next */}
+            <div
+              className="flex flex-1 items-center justify-center gap-3 px-2 min-h-0"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                onClick={prevImage}
+                className="flex-shrink-0 text-white p-3 rounded-full bg-white/10 hover:bg-white/20 transition"
+                aria-label="Previous image"
+              >
+                <ArrowLeftIcon className="w-6 h-6" />
+              </button>
+
+              <motion.img
+                key={lightboxIndex}
+                src={listing.images[lightboxIndex]}
+                alt={`Image ${lightboxIndex + 1} of ${listing.images.length}`}
+                className="min-w-0 max-h-full max-w-full object-contain rounded-lg shadow-2xl select-none cursor-grab active:cursor-grabbing"
+                style={{ maxHeight: "calc(100vh - 160px)" }}
+                initial={{ scale: 0.92, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.92, opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                drag="x"
+                dragConstraints={{ left: 0, right: 0 }}
+                dragElastic={0.15}
+                onDragEnd={(_, info) => {
+                  if (info.offset.x < -60) nextImage();
+                  else if (info.offset.x > 60) prevImage();
+                }}
+              />
+
+              <button
+                onClick={nextImage}
+                className="flex-shrink-0 text-white p-3 rounded-full bg-white/10 hover:bg-white/20 transition"
+                aria-label="Next image"
+              >
+                <ArrowRightIcon className="w-6 h-6" />
+              </button>
+            </div>
+
+            {/* Bottom: thumbnail strip */}
+            {listing.images.length > 1 && (
+              <div
+                className="flex-shrink-0 py-3 px-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-center gap-2 overflow-x-auto scrollbar-none pb-1">
+                  {listing.images.map((img, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => setLightboxIndex(idx)}
+                      className={`flex-shrink-0 w-14 h-14 rounded-lg overflow-hidden border-2 transition-all duration-200 ${
+                        idx === lightboxIndex
+                          ? "border-white opacity-100 scale-105 shadow-lg"
+                          : "border-transparent opacity-40 hover:opacity-75"
+                      }`}
+                    >
+                      <img src={img} alt="" className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
       {/* 🌀 Animated Background Shapes */}
       <motion.div
         animate={{ y: [0, -20, 0], rotate: [0, 10, 0] }}
@@ -151,47 +262,6 @@ const ListingPage = ({ params }: { params: { id: string } }) => {
             </div>
           </div>
 
-          {/* Fullscreen Lightbox (omitted for brevity) */}
-          <AnimatePresence>
-            {lightboxIndex !== null && (
-              <motion.div
-                className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-              >
-                <button
-                  onClick={closeLightbox}
-                  className="absolute top-5 right-5 text-white text-3xl p-2 rounded-full hover:bg-white/20 transition"
-                >
-                  <XMarkIcon className="w-8 h-8" />
-                </button>
-                <button
-                  onClick={prevImage}
-                  className="absolute left-5 text-white text-3xl p-2 rounded-full hover:bg-white/20 transition"
-                >
-                  <ArrowLeftIcon className="w-8 h-8" />
-                </button>
-                <button
-                  onClick={nextImage}
-                  className="absolute right-5 text-white text-3xl p-2 rounded-full hover:bg-white/20 transition"
-                >
-                  <ArrowRightIcon className="w-8 h-8" />
-                </button>
-                <motion.img
-                  key={lightboxIndex}
-                  src={listing.images[lightboxIndex]}
-                  alt={`Image ${lightboxIndex + 1}`}
-                  className="max-h-[90vh] max-w-[90vw] object-contain rounded-lg shadow-2xl"
-                  initial={{ scale: 0.8, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.8, opacity: 0 }}
-                  transition={{ duration: 0.3 }}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-
           {/* 🏠 Listing Details (omitted for brevity) */}
           <div className="mb-10">
             <h1 className="text-4xl sm:text-5xl font-extrabold text-purple-900 mb-2 drop-shadow-sm leading-tight">
@@ -237,8 +307,35 @@ const ListingPage = ({ params }: { params: { id: string } }) => {
             )}
           </div>
 
+          {/* Booked Date Ranges */}
+          {(() => {
+            const blockedRanges = (listing.bookings ?? []).filter(
+              (b) => (b.status === "PENDING" || b.status === "CONFIRMED") &&
+                     (b as any).startDate && (b as any).endDate
+            );
+            if (!blockedRanges.length) return null;
+            return (
+              <div className="mt-8 p-5 bg-amber-50 border border-amber-200 rounded-2xl">
+                <h3 className="flex items-center gap-2 font-bold text-amber-800 mb-3">
+                  <CalendarDaysIcon className="w-5 h-5" />
+                  Unavailable Dates
+                </h3>
+                <ul className="space-y-1 text-sm text-amber-700">
+                  {blockedRanges.map((b, i) => (
+                    <li key={i} className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" />
+                      {new Date((b as any).startDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      {" — "}
+                      {new Date((b as any).endDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })()}
+
           {/* ==============================================
-            HOST & REVIEWS SECTION 
+            HOST & REVIEWS SECTION
             ==============================================
           */}
           <div className="mt-12 pt-10 border-t border-purple-200">
