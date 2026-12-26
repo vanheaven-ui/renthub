@@ -1,4 +1,5 @@
 services:
+  # Production service (main branch)
   - type: web
     name: renthub-api
     env: node
@@ -6,6 +7,44 @@ services:
     plan: free
     buildCommand: npm install && npm run build
     startCommand: node dist/server.js
+    branch: main
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_BUCKET_NAME
+        value: listings
+      - key: FLUTTERWAVE_PUBLIC_KEY
+        sync: false
+      - key: FLUTTERWAVE_SECRET_KEY
+        sync: false
+      - key: FLUTTERWAVE_REDIRECT_URL
+        sync: false
+      - key: FLUTTERWAVE_WEBHOOK_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+
+  # Development service (develop branch)
+  - type: web
+    name: renthub-api-dev
+    env: node
+    region: oregon
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: node dist/server.js
+    branch: develop
     envVars:
       - key: NODE_ENV
         value: production

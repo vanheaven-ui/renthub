@@ -125,14 +125,39 @@ cd renthub-p2p
 
 ## ⚙️ Environment Variables
 
-The application requires the following environment variables to be set in the relevant `.env` files (e.g., `.env` for backend, `.env.local` for frontend).
+The application uses separate environments for development and production. Environment variable names are the same across environments, but values differ.
 
-| Key                  | Description                                                              | Example                                         |
-| :------------------- | :----------------------------------------------------------------------- | :---------------------------------------------- |
-| **`GEMINI_API_KEY`** | Google Gemini API key used for AI-powered features.                      | `your-gemini-key-12345`                         |
-| **`DATABASE_URL`**   | PostgreSQL connection string for the database.                           | `postgresql://user:pass@localhost:5432/renthub` |
-| **`JWT_SECRET`**     | Secret key used for signing JSON Web Tokens (JWT) for authentication.    | `supersecretkey`                                |
-| **`REDIS_URL`**      | Connection string for the Redis server, used for OTP caching/expiration. | `redis://localhost:6379`                        |
+### Backend Environment Variables (.env)
+
+| Key                      | Description                                                                    | Example                                            |
+| :----------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------- |
+| **`DATABASE_URL`**       | PostgreSQL pooler URL for app queries (pgBouncer compatible)                  | `postgresql://...@pooler.supabase.com:6543/postgres` |
+| **`DIRECT_URL`**        | PostgreSQL direct URL for Prisma migrations (bypasses pgBouncer)                | `postgresql://...@db.supabase.co:5432/postgres`      |
+| **`JWT_SECRET`**        | Secret key for JWT signing (use different values per environment)              | `openssl rand -hex 32`                             |
+| **`FRONTEND_URL`**      | Frontend URL for CORS and Socket.IO                                            | Production: `https://renthub-p2p.vercel.app`        |
+|                          |                                                                                | Dev/Preview: `https://renthub-p2p-git-branch.vercel.app` |
+| **`SUPABASE_URL`**      | Supabase project URL (use different project per environment)                    | `https://PROJECT_REF.supabase.co`                 |
+| **`SUPABASE_SERVICE_ROLE_KEY`** | Supabase service role key for storage access                           | `your_service_role_key`                            |
+| **`SUPABASE_BUCKET_NAME`** | Supabase storage bucket name                                            | `listings`                                        |
+| **`GEMINI_API_KEY`**    | Google Gemini API key for AI features                                         | `your_gemini_api_key`                             |
+| **`FLUTTERWAVE_PUBLIC_KEY`** | Flutterwave public key for payments                                      | `FLWPUBK-your_key`                                |
+| **`FLUTTERWAVE_SECRET_KEY`** | Flutterwave secret key for payments                                      | `FLWSECK-your_key`                                |
+| **`FLUTTERWAVE_REDIRECT_URL`** | Flutterwave redirect URL for webhooks                                    | `https://your-api.onrender.com/api/payments/webhook` |
+| **`FLUTTERWAVE_WEBHOOK_SECRET`** | Flutterwave webhook secret for verification                           | `replace_with_random_secret`                      |
+
+### Frontend Environment Variables (.env.local)
+
+| Key                          | Description                                    | Example                                               |
+| :--------------------------- | :--------------------------------------------- | :---------------------------------------------------- |
+| **`NEXT_PUBLIC_BACKEND_URL`** | Backend API URL (different per environment)    | Production: `https://renthub-api.onrender.com/api`    |
+|                              |                                                | Dev/Preview: `https://renthub-api-dev.onrender.com/api` |
+
+### Environment Separation
+
+- **Development:** Uses separate Supabase project and Render service (`renthub-api-dev`)
+- **Production:** Uses production Supabase project and Render service (`renthub-api`)
+- **Vercel Previews:** Automatically set `NEXT_PUBLIC_BACKEND_URL` to point to dev backend
+- **Render:** Branch-based deployment: `develop` → dev service, `main` → production service
 
 ## 🔄 Usage
 
