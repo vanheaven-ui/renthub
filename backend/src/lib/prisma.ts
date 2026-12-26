@@ -33,5 +33,7 @@ const connectWithRetry = async () => {
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 
-// Auto-connect on import (non-blocking)
-connectWithRetry().catch(console.error);
+// Auto-connect on import (non-blocking), but skip in test mode
+if (process.env.NODE_ENV !== "test") {
+  connectWithRetry().catch(console.error);
+}
