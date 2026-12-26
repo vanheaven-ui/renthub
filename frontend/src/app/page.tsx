@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useCallback, useEffect } from "react";
+import { useRef, useState, useCallback, useEffect, Suspense } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -18,39 +18,39 @@ import ServicesSection from "@/components/ServicesSection";
 
 import { Listing } from "@/types";
 
-const categories = [
-  "Apartment",
-  "House",
-  "Villa",
-  "Guesthouse",
-  "Cabin",
-  "Mansion",
-  "Studio",
-  "Hostel",
-  "Cottage",
-  "Penthouse",
-];
-
-const ListingCardSkeleton = () => (
-  <div className="flex-none snap-start" style={{ minWidth: "20rem", maxWidth: "24rem" }}>
-    <div className="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden animate-pulse">
-      <div className="w-full h-56 bg-gray-200" />
-      <div className="p-4 space-y-3">
-        <div className="h-5 bg-gray-200 rounded-full w-3/4" />
-        <div className="h-4 bg-gray-200 rounded-full w-1/2" />
-        <div className="h-6 bg-gray-200 rounded-full w-2/3" />
-      </div>
-    </div>
-  </div>
-);
-
-const HomePage = () => {
+function HomeContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
 
   const listingsRef = useRef<HTMLDivElement>(null);
   const [hoveredListing, setHoveredListing] = useState<string | null>(null);
+
+  const categories = [
+    "Apartment",
+    "House",
+    "Villa",
+    "Guesthouse",
+    "Cabin",
+    "Mansion",
+    "Studio",
+    "Hostel",
+    "Cottage",
+    "Penthouse",
+  ];
+
+  const ListingCardSkeleton = () => (
+    <div className="flex-none snap-start" style={{ minWidth: "20rem", maxWidth: "24rem" }}>
+      <div className="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden animate-pulse">
+        <div className="w-full h-56 bg-gray-200" />
+        <div className="p-4 space-y-3">
+          <div className="h-5 bg-gray-200 rounded-full w-3/4" />
+          <div className="h-4 bg-gray-200 rounded-full w-1/2" />
+          <div className="h-6 bg-gray-200 rounded-full w-2/3" />
+        </div>
+      </div>
+    </div>
+  );
 
   // Initialize filters from URL search params for shareable/bookmarkable URLs
   const [filters, setFilters] = useState<FilterOptions>(() => ({
@@ -104,7 +104,7 @@ const HomePage = () => {
     refetch: refetchListings,
   } = useQuery<{ listings: Listing[]; pagination: { total: number; pages: number } }>({
     queryKey: ["listings", filters],
-    queryFn: () => getListings(filters) as any,
+    queryFn: () => getListings(filters),
     placeholderData: keepPreviousData,
   });
 
@@ -355,6 +355,12 @@ const HomePage = () => {
       <Footer />
     </div>
   );
-};
+}
 
-export default HomePage;
+export default function HomePage() {
+  return (
+    <Suspense fallback={<LoadingScreen message="Loading..." />}>
+      <HomeContent />
+    </Suspense>
+  );
+}

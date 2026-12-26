@@ -20,7 +20,6 @@ import {
   BookingDetails,
   PaginatedMessages,
   OnlineStatus,
-  SendMessagePayload,
   User,
   UnreadCount,
 } from "@/types";
@@ -325,6 +324,7 @@ const BookingChat = ({
       chatService.leaveBookingRoom(bookingId);
       hasSetupRef.current = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookingId, isReady, otherUserId, queryClient]);
 
   // --------------------------- HANDLERS ---------------------------

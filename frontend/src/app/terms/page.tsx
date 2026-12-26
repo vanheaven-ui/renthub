@@ -66,7 +66,7 @@ export default function TermsPage() {
         <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-md border border-purple-100 p-8 md:p-12 space-y-8">
           <p className="text-gray-600 text-sm leading-relaxed">
             Please read these Terms of Service carefully before using the RentHub platform. These terms
-            govern your access to and use of RentHub's website and services.
+            govern your access to and use of RentHub&apos;s website and services.
           </p>
           {sections.map(({ title, body }) => (
             <section key={title}>
