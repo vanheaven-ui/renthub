@@ -1,22 +1,16 @@
 import { Request, Response } from "express";
 import { BookingStatus } from "@prisma/client";
-import { supabase, supabaseBucket } from "../config/supabase";
 import { AuthRequest } from "../middleware/authMiddleware";
 import { emitBookingStatusUpdate } from "../lib/socketHelper";
 import { io } from "../socket";
 import { prisma } from "../lib/prisma";
 
-/**
- * Helper to convert file paths to public URLs
- */
-const toPublicUrls = (filePaths: string[] = []) => {
-  return filePaths.map((filePath) => {
-    const { data } = supabase.storage
-      .from(supabaseBucket)
-      .getPublicUrl(filePath);
-    return data.publicUrl;
-  });
-};
+const SUPABASE_PUBLIC_BASE = `${process.env.SUPABASE_URL}/storage/v1/object/public/${process.env.SUPABASE_BUCKET_NAME || "listings"}`;
+
+const toPublicUrls = (filePaths: string[] = []): string[] =>
+  filePaths.map((p) =>
+    p.startsWith("http") ? p : `${SUPABASE_PUBLIC_BASE}/${p}`
+  );
 
 /**
  * Create a new booking
@@ -35,8 +29,11 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
 
     const start = new Date(startDate);
     const end = new Date(endDate);
+    const now = new Date();
     if (start >= end)
       return res.status(400).json({ message: "Invalid booking dates." });
+    if (start <= now)
+      return res.status(400).json({ message: "Check-in date must be in the future." });
 
     const listing = await prisma.listing.findUnique({
       where: { id: listingId },
@@ -47,6 +44,10 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
       return res
         .status(403)
         .json({ message: "You cannot book your own listing." });
+    if (listing.status !== "APPROVED")
+      return res.status(400).json({ message: "Listing is not available for booking." });
+    if (listing.status !== "APPROVED")
+      return res.status(400).json({ message: "Listing is not available for booking." });
 
     // Check overlapping bookings
     const overlappingBooking = await prisma.booking.findFirst({
@@ -124,24 +125,42 @@ export const getMyBookings = async (req: AuthRequest, res: Response) => {
     if (!userId)
       return res.status(401).json({ message: "User not authenticated." });
 
-    const bookings = await prisma.booking.findMany({
-      where: { OR: [{ renterId: userId }, { ownerId: userId }] },
-      include: {
-        listing: { select: { title: true, location: true, images: true } },
-        renter: { select: { name: true, email: true } },
-        owner: { select: { name: true, email: true } },
-        messages: {
-          select: {
-            id: true,
-            read: true,
-            senderId: true,
-            receiverId: true,
-            createdAt: true,
+    // Auto-complete any confirmed+paid bookings whose end date has passed
+    const now = new Date();
+    await prisma.booking.updateMany({
+      where: {
+        OR: [{ renterId: userId }, { ownerId: userId }],
+        status: "CONFIRMED",
+        paymentStatus: "PAID",
+        endDate: { lt: now },
+      },
+      data: { status: "COMPLETED" },
+    });
+
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const skip = (page - 1) * limit;
+    const where = { OR: [{ renterId: userId }, { ownerId: userId }] };
+
+    const [bookings, total] = await Promise.all([
+      prisma.booking.findMany({
+        where,
+        include: {
+          listing: { select: { title: true, location: true, images: true } },
+          renter: { select: { name: true, email: true } },
+          owner: { select: { name: true, email: true } },
+          messages: {
+            select: { id: true, read: true, senderId: true, receiverId: true, createdAt: true },
+            take: 1,
+            orderBy: { createdAt: "desc" },
           },
         },
-      },
-      orderBy: { createdAt: "desc" },
-    });
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+      prisma.booking.count({ where }),
+    ]);
 
     const processedBookings = bookings.map((booking) => {
       if (booking.listing?.images?.length) {
@@ -150,7 +169,10 @@ export const getMyBookings = async (req: AuthRequest, res: Response) => {
       return booking;
     });
 
-    res.status(200).json(processedBookings);
+    res.status(200).json({
+      bookings: processedBookings,
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+    });
   } catch (error) {
     console.error("Error fetching bookings:", error);
     res.status(500).json({ message: "Internal server error." });
@@ -248,10 +270,25 @@ export const updateBookingStatus = async (req: AuthRequest, res: Response) => {
     if (!booking)
       return res.status(404).json({ message: "Booking not found." });
 
-    // ----------------- 🔹 MODIFIED: allow any logged-in user -----------------
-    // Old: if (booking.ownerId !== userId) return 403
-    // New: any logged-in user can auto-update the status
-    // ------------------------------------------------------------------------
+    const isOwner = booking.ownerId === userId;
+    const isRenter = booking.renterId === userId;
+
+    if (!isOwner && !isRenter)
+      return res.status(403).json({ message: "Not authorized to update this booking." });
+
+    // Owner-only transitions: CONFIRMED, COMPLETED
+    // Renter-only transition: CANCELED (from PENDING)
+    // Both can cancel
+    const ownerOnlyStatuses = ["CONFIRMED", "COMPLETED"];
+    if (ownerOnlyStatuses.includes(status) && !isOwner)
+      return res.status(403).json({ message: "Only the property owner can confirm or complete bookings." });
+
+    if (status === "CANCELED" && !isOwner && !isRenter)
+      return res.status(403).json({ message: "Not authorized to cancel this booking." });
+
+    // Prevent confirming an already confirmed/completed booking
+    if (status === "CONFIRMED" && !["PENDING"].includes(booking.status))
+      return res.status(400).json({ message: `Cannot confirm a booking that is already ${booking.status}.` });
 
     const updatedBooking = await prisma.booking.update({
       where: { id },
@@ -296,16 +333,24 @@ export const updateBookingDates = async (req: AuthRequest, res: Response) => {
     if (!booking)
       return res.status(404).json({ message: "Booking not found." });
     if (booking.renterId !== userId)
-      return res
-        .status(403)
-        .json({ message: "Not authorized to edit this booking." });
+      return res.status(403).json({ message: "Not authorized to edit this booking." });
+
+    // Cannot change dates after payment — no refund mechanism exists
+    if (booking.paymentStatus === "PAID")
+      return res.status(400).json({
+        message: "Dates cannot be changed after payment has been made. Please contact the owner to cancel.",
+      });
+
+    if (booking.status === "COMPLETED" || booking.status === "CANCELED")
+      return res.status(400).json({ message: `Cannot edit a ${booking.status.toLowerCase()} booking.` });
 
     const start = new Date(startDate);
     const end = new Date(endDate);
+    const now = new Date();
     if (start >= end)
-      return res
-        .status(400)
-        .json({ message: "Check-in must be before Check-out." });
+      return res.status(400).json({ message: "Check-in must be before Check-out." });
+    if (start <= now)
+      return res.status(400).json({ message: "Check-in date must be in the future." });
 
     // Check overlapping bookings
     const overlapping = await prisma.booking.findFirst({
@@ -355,6 +400,65 @@ export const updateBookingDates = async (req: AuthRequest, res: Response) => {
       });
   } catch (error) {
     console.error("Error updating booking dates:", error);
+    res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+/**
+ * Cancel a booking (owner or renter)
+ */
+export const cancelBooking = async (req: AuthRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.userId;
+
+    if (!userId)
+      return res.status(401).json({ message: "User not authenticated." });
+
+    const booking = await prisma.booking.findUnique({ where: { id } });
+    if (!booking)
+      return res.status(404).json({ message: "Booking not found." });
+
+    const isOwner = booking.ownerId === userId;
+    const isRenter = booking.renterId === userId;
+    if (!isOwner && !isRenter)
+      return res.status(403).json({ message: "Not authorized to cancel this booking." });
+
+    if (booking.status === "COMPLETED")
+      return res.status(400).json({ message: "Cannot cancel a completed booking." });
+    if (booking.status === "CANCELED")
+      return res.status(400).json({ message: "Booking is already canceled." });
+
+    const now = new Date();
+
+    // Cannot cancel a paid booking after check-in date has passed — stay is in progress
+    if (booking.paymentStatus === "PAID" && booking.startDate <= now)
+      return res.status(400).json({
+        message: "Cannot cancel a booking after check-in date has passed. Please contact support.",
+      });
+
+    // Renter cannot cancel a confirmed+paid booking (owner must handle refund manually)
+    if (isRenter && !isOwner && booking.paymentStatus === "PAID" && booking.status === "CONFIRMED")
+      return res.status(400).json({
+        message: "This booking has been paid and confirmed. Contact the owner to arrange a cancellation.",
+      });
+
+    const updatedBooking = await prisma.booking.update({
+      where: { id },
+      data: { status: "CANCELED" },
+      include: {
+        listing: { select: { title: true, location: true } },
+        renter: { select: { name: true, email: true } },
+        owner: { select: { name: true, email: true } },
+      },
+    });
+
+    const notifyUserId = isOwner ? booking.renterId : booking.ownerId;
+    emitBookingStatusUpdate(notifyUserId, id, "CANCELED");
+
+    res.status(200).json({ message: "Booking canceled successfully.", booking: updatedBooking });
+  } catch (error) {
+    console.error("Error canceling booking:", error);
     res.status(500).json({ message: "Internal server error." });
   }
 };

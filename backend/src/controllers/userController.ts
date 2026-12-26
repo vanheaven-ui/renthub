@@ -16,7 +16,6 @@ export const getUserById = async (req: Request, res: Response) => {
       select: {
         id: true,
         name: true,
-        email: true,
         profilePicture: true,
         role: true,
         lastSeen: true,
