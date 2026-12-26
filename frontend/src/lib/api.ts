@@ -44,6 +44,9 @@ if (!API_BASE && typeof window !== "undefined") {
 const api = axios.create({
   baseURL: API_BASE,
   withCredentials: true,
+  headers: {
+    'X-Requested-With': 'XMLHttpRequest',
+  },
 });
 
 // Dedup toasts: same message won't fire twice within 4 seconds
@@ -90,6 +93,9 @@ api.interceptors.response.use(
           break;
         case 404:
           errorMessage = backendErrorMsg || "Resource not found.";
+          break;
+        case 409:
+          errorMessage = backendErrorMsg || "Conflict. The resource is already in use.";
           break;
         case 500:
           errorMessage = backendErrorMsg || "Server error. Please try again later.";

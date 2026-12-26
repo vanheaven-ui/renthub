@@ -8,6 +8,7 @@ import {
   getOnlineStatus,
 } from "../controllers/messageController";
 import { authenticateToken } from "../middleware/authMiddleware";
+import { csrfProtection } from "../middleware/csrfMiddleware";
 
 const router = Router({ mergeParams: true });
 
@@ -15,7 +16,7 @@ const router = Router({ mergeParams: true });
 router.get("/:bookingId/messages", authenticateToken, getBookingMessages);
 
 // Send a message for a booking
-router.post("/:bookingId/messages", authenticateToken, sendMessage);
+router.post("/:bookingId/messages", authenticateToken, csrfProtection, sendMessage);
 
 // Get unread messages for a booking
 router.get("/:bookingId/messages/unread", authenticateToken, getUnreadMessages);
@@ -24,6 +25,7 @@ router.get("/:bookingId/messages/unread", authenticateToken, getUnreadMessages);
 router.patch(
   "/:bookingId/messages/read",
   authenticateToken,
+  csrfProtection,
   markMessagesAsRead
 );
 

@@ -46,23 +46,6 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
         .json({ message: "You cannot book your own listing." });
     if (listing.status !== "APPROVED")
       return res.status(400).json({ message: "Listing is not available for booking." });
-    if (listing.status !== "APPROVED")
-      return res.status(400).json({ message: "Listing is not available for booking." });
-
-    // Check overlapping bookings
-    const overlappingBooking = await prisma.booking.findFirst({
-      where: {
-        listingId,
-        AND: [{ startDate: { lte: end } }, { endDate: { gte: start } }],
-        status: { in: ["PENDING", "CONFIRMED"] },
-      },
-    });
-    if (overlappingBooking) {
-      return res.status(400).json({
-        message: `This listing is already booked from ${overlappingBooking.startDate.toDateString()} to ${overlappingBooking.endDate.toDateString()}. Please choose different dates.`,
-        existingBooking: overlappingBooking,
-      });
-    }
 
     const dayCount = Math.ceil(
       (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)
@@ -110,8 +93,14 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
       message: "Booking created successfully. You can now proceed to payment.",
       booking: newBooking,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error creating booking:", error);
+    // Handle EXCLUDE constraint violation (overlapping bookings)
+    if (error.code === 'P2002' || error.message?.includes('no_overlapping_bookings')) {
+      return res.status(409).json({
+        message: "This listing is already booked for the selected dates. Please choose different dates.",
+      });
+    }
     res.status(500).json({ message: "Internal server error." });
   }
 };
