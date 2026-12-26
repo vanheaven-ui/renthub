@@ -5,11 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Formik, Form, Field, ErrorMessage } from "formik";
 import Image from "next/image";
-import {
-  CalendarDaysIcon,
-  CreditCardIcon,
-  CurrencyDollarIcon,
-} from "@heroicons/react/24/solid";
+import { CalendarDaysIcon } from "@heroicons/react/24/solid";
 
 import { getListingById, createBooking } from "@/lib/api";
 import { Listing } from "@/types";
@@ -57,8 +53,8 @@ const BookingForm: React.FC = () => {
   const blockedRanges = (listing?.bookings ?? [])
     .filter((b) => b.status === "PENDING" || b.status === "CONFIRMED")
     .map((b) => ({
-      start: new Date((b as any).startDate),
-      end: new Date((b as any).endDate),
+      start: new Date(b.startDate),
+      end: new Date(b.endDate),
     }));
 
   const calculateTotal = (startDate: string, endDate: string): number => {

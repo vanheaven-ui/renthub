@@ -98,7 +98,7 @@ export default function HostFAQPage() {
         <div className="relative overflow-hidden mt-16 bg-purple-900 text-white rounded-2xl p-8 text-center">
           <PageShapes />
           <div className="relative z-10">
-            <h2 className="text-xl font-bold mb-3">Didn't find your answer?</h2>
+            <h2 className="text-xl font-bold mb-3">Didn&apos;t find your answer?</h2>
             <p className="text-purple-300 text-sm mb-6">
               Our support team is available Monday–Friday, 8am–6pm EAT.
             </p>

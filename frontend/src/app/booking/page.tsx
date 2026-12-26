@@ -2,7 +2,6 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { getMyBookings } from "@/lib/api";
-import { Booking } from "@/types";
 import Link from "next/link";
 import {
   CalendarDaysIcon,

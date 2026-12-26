@@ -47,11 +47,7 @@ const ListingPage = ({ params }: { params: Promise<{ id: string }> }) => {
   });
 
   // Fetch Reviews Hook
-  const {
-    data: reviews,
-    isLoading: isLoadingReviews,
-    error: reviewsError,
-  } = useQuery<Review[]>({
+  const { data: reviews } = useQuery<Review[]>({
     queryKey: ["listingReviews", id],
     queryFn: () => getListingReviews(id),
     enabled: !!listing,
@@ -70,7 +66,7 @@ const ListingPage = ({ params }: { params: Promise<{ id: string }> }) => {
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [lightboxIndex, listing?.images.length]);
+  }, [lightboxIndex, listing]);
 
   if (isLoading) return <LoadingScreen message="Loading listing details..." />;
   if (error || !listing)
@@ -184,7 +180,7 @@ const ListingPage = ({ params }: { params: Promise<{ id: string }> }) => {
                           : "border-transparent opacity-40 hover:opacity-75"
                       }`}
                     >
-                      <img src={img} alt="" className="w-full h-full object-cover" />
+                      <ImageWithLoader src={img} alt="" className="w-full h-full object-cover" />
                     </button>
                   ))}
                 </div>
@@ -311,7 +307,7 @@ const ListingPage = ({ params }: { params: Promise<{ id: string }> }) => {
           {(() => {
             const blockedRanges = (listing.bookings ?? []).filter(
               (b) => (b.status === "PENDING" || b.status === "CONFIRMED") &&
-                     (b as any).startDate && (b as any).endDate
+                     b.startDate && b.endDate
             );
             if (!blockedRanges.length) return null;
             return (
@@ -324,9 +320,9 @@ const ListingPage = ({ params }: { params: Promise<{ id: string }> }) => {
                   {blockedRanges.map((b, i) => (
                     <li key={i} className="flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" />
-                      {new Date((b as any).startDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      {new Date(b.startDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
                       {" — "}
-                      {new Date((b as any).endDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      {new Date(b.endDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
                     </li>
                   ))}
                 </ul>

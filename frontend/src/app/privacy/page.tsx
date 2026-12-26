@@ -65,7 +65,7 @@ export default function PrivacyPage() {
       <div className="relative z-10 container mx-auto max-w-3xl px-6 py-16">
         <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-md border border-purple-100 p-8 md:p-12 space-y-8">
           <p className="text-gray-600 text-sm leading-relaxed">
-            RentHub ("we", "our", "us") is committed to protecting your personal information. This policy
+            RentHub (&quot;we&quot;, &quot;our&quot;, &quot;us&quot;) is committed to protecting your personal information. This policy
             explains what data we collect, why we collect it, and how we use it when you use our platform.
           </p>
           {sections.map(({ title, body }) => (

@@ -25,7 +25,7 @@ export default function ContactPage() {
         <div className="relative z-10 container mx-auto max-w-xl">
           <h1 className="text-5xl font-extrabold mb-4">Get in Touch</h1>
           <p className="text-purple-300 text-lg">
-            Questions, feedback, or partnership inquiries — we'd love to hear from you.
+            Questions, feedback, or partnership inquiries — we&apos;d love to hear from you.
           </p>
         </div>
       </div>
@@ -70,7 +70,7 @@ export default function ContactPage() {
               <div className="text-center py-12">
                 <div className="text-6xl mb-4">✅</div>
                 <h3 className="text-2xl font-bold text-purple-800 mb-2">Message Sent!</h3>
-                <p className="text-gray-500">We'll get back to you within 24 hours.</p>
+                <p className="text-gray-500">We&apos;ll get back to you within 24 hours.</p>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-5">

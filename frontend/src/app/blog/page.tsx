@@ -89,7 +89,7 @@ export default function BlogPage() {
         <div className="relative z-10 container mx-auto max-w-xl">
           <h1 className="text-5xl font-extrabold mb-4">RentHub Blog</h1>
           <p className="text-purple-300 text-lg">
-            Tips, guides, and stories for Uganda's rental community.
+            Tips, guides, and stories for Uganda&apos;s rental community.
           </p>
         </div>
       </div>
