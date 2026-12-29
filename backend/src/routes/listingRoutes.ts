@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { authenticateToken } from "../middleware/authMiddleware";
+import { csrfProtection } from "../middleware/csrfMiddleware";
 import {
   createListing,
   getListings,
@@ -24,10 +25,10 @@ const upload = multer({
   },
 });
 
-router.post("/", authenticateToken, upload.array("images", 5), createListing);
-router.patch("/:id/toggle-status", authenticateToken, toggleListingStatus);
-router.patch("/:id", authenticateToken, upload.array("images", 5), editListing);
-router.delete("/:id", authenticateToken, deleteListing);
+router.post("/", authenticateToken, csrfProtection, upload.array("images", 5), createListing);
+router.patch("/:id/toggle-status", authenticateToken, csrfProtection, toggleListingStatus);
+router.patch("/:id", authenticateToken, csrfProtection, upload.array("images", 5), editListing);
+router.delete("/:id", authenticateToken, csrfProtection, deleteListing);
 router.get("/", getListings);
 router.get("/my-listings", authenticateToken, getMyListings);
 router.get("/:id", getListingById);

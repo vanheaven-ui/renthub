@@ -86,6 +86,7 @@ model Booking {
   @@index([listingId])
   @@index([status])
   @@index([createdAt])
+  @@index([listingId, startDate, endDate])
 }
 
 model Message {

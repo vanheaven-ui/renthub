@@ -150,8 +150,14 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
       message: "Booking created successfully. You can now proceed to payment.",
       booking: newBooking,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error creating booking:", error);
+    // Handle EXCLUDE constraint violation (overlapping bookings)
+    if (error.code === 'P2002' || error.message?.includes('no_overlapping_bookings')) {
+      return res.status(409).json({
+        message: "This listing is already booked for the selected dates. Please choose different dates.",
+      });
+    }
     res.status(500).json({ message: "Internal server error." });
   }
 };

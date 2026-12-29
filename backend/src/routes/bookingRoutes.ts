@@ -1,6 +1,7 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { authenticateToken, AuthRequest } from "../middleware/authMiddleware";
+import { csrfProtection } from "../middleware/csrfMiddleware";
 import {
   createBooking,
   getMyBookings,
@@ -22,13 +23,13 @@ const createBookingLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-router.post("/", authenticateToken, createBookingLimiter, createBooking);
+router.post("/", authenticateToken, csrfProtection, createBookingLimiter, createBooking);
 router.get("/my-bookings", authenticateToken, getMyBookings);
 router.get("/by-listing/:listingId", authenticateToken, getBookingByListing);
 router.get("/:id", authenticateToken, getBookingById);
 
-router.patch("/:id/status", authenticateToken, updateBookingStatus);
-router.patch("/:id/dates", authenticateToken, updateBookingDates);
-router.delete("/:id", authenticateToken, cancelBooking);
+router.patch("/:id/status", authenticateToken, csrfProtection, updateBookingStatus);
+router.patch("/:id/dates", authenticateToken, csrfProtection, updateBookingDates);
+router.delete("/:id", authenticateToken, csrfProtection, cancelBooking);
 
 export default router;
