@@ -4,11 +4,7 @@ module.exports = {
   roots: ['<rootDir>/tests'],
   testMatch: ['**/*.test.ts', '**/*.spec.ts'],
   transform: {
-    '^.+\.ts$': ['ts-jest', {
-      tsconfig: {
-        esModuleInterop: true,
-      },
-    }],
+    '^.+\.ts$': 'ts-jest',
   },
   collectCoverageFrom: [
     'src/**/*.ts',
@@ -21,5 +17,4 @@ module.exports = {
     '^@/(.*)$': '<rootDir>/src/$1',
   },
   setupFiles: ['<rootDir>/tests/setup.config.ts'],
-  setupFilesAfterEnv: ['<rootDir>/tests/jest.setup.ts'],
 };

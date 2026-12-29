@@ -1,61 +1,42 @@
-import { describe, it, expect, beforeEach } from '@jest/globals';
-import { csrfProtection } from '../src/middleware/csrfMiddleware';
+import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { Request, Response, NextFunction } from 'express';
+import { csrfProtection } from '../src/middleware/csrfMiddleware';
 
 describe('CSRF Protection Middleware', () => {
   let mockReq: Partial<Request>;
   let mockRes: Partial<Response>;
-  let mockNext: any;
+  let mockNext: NextFunction;
+
+  const run = () =>
+    csrfProtection(mockReq as Request, mockRes as Response, mockNext);
 
   beforeEach(() => {
-    mockReq = {
-      method: 'POST',
-      headers: {},
-    };
-    mockRes = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn().mockReturnThis(),
-    };
-    mockNext = jest.fn();
-  });
-
-  it('allows GET requests without CSRF protection', () => {
-    mockReq.method = 'GET';
-    csrfProtection(mockReq as Request, mockRes as Response, mockNext);
-    expect(mockNext).toHaveBeenCalled();
-    expect(mockRes.status).not.toHaveBeenCalled();
-  });
-
-  it('allows HEAD requests without CSRF protection', () => {
-    mockReq.method = 'HEAD';
-    csrfProtection(mockReq as Request, mockRes as Response, mockNext);
-    expect(mockNext).toHaveBeenCalled();
-    expect(mockRes.status).not.toHaveBeenCalled();
-  });
-
-  it('allows OPTIONS requests without CSRF protection', () => {
-    mockReq.method = 'OPTIONS';
-    csrfProtection(mockReq as Request, mockRes as Response, mockNext);
-    expect(mockNext).toHaveBeenCalled();
-    expect(mockRes.status).not.toHaveBeenCalled();
-  });
-
-  it('allows requests from the same origin', () => {
     process.env.FRONTEND_URL = 'https://example.com';
-    if (mockReq.headers) {
-      mockReq.headers.origin = 'https://example.com';
-    }
-    csrfProtection(mockReq as Request, mockRes as Response, mockNext);
+    mockReq = { method: 'POST', headers: {} };
+    mockRes = {
+      status: jest.fn().mockReturnThis() as unknown as Response['status'],
+      json: jest.fn().mockReturnThis() as unknown as Response['json'],
+    };
+    mockNext = jest.fn() as unknown as NextFunction;
+  });
+
+  it.each(['GET', 'HEAD', 'OPTIONS'])('allows %s requests', (method) => {
+    mockReq.method = method;
+    run();
     expect(mockNext).toHaveBeenCalled();
     expect(mockRes.status).not.toHaveBeenCalled();
   });
 
-  it('rejects requests without custom header for state-changing methods', () => {
-    mockReq.method = 'POST';
-    if (mockReq.headers) {
-      mockReq.headers.origin = 'https://evil.com';
-    }
-    csrfProtection(mockReq as Request, mockRes as Response, mockNext);
+  it('allows requests from the frontend origin', () => {
+    mockReq.headers!.origin = 'https://example.com';
+    run();
+    expect(mockNext).toHaveBeenCalled();
+    expect(mockRes.status).not.toHaveBeenCalled();
+  });
+
+  it('rejects another origin without the custom header', () => {
+    mockReq.headers!.origin = 'https://evil.com';
+    run();
     expect(mockNext).not.toHaveBeenCalled();
     expect(mockRes.status).toHaveBeenCalledWith(403);
     expect(mockRes.json).toHaveBeenCalledWith({
@@ -63,13 +44,10 @@ describe('CSRF Protection Middleware', () => {
     });
   });
 
-  it('rejects requests with invalid custom header value', () => {
-    mockReq.method = 'POST';
-    if (mockReq.headers) {
-      mockReq.headers.origin = 'https://evil.com';
-      mockReq.headers['x-requested-with'] = 'InvalidValue';
-    }
-    csrfProtection(mockReq as Request, mockRes as Response, mockNext);
+  it('rejects an invalid custom header value', () => {
+    mockReq.headers!.origin = 'https://evil.com';
+    mockReq.headers!['x-requested-with'] = 'InvalidValue';
+    run();
     expect(mockNext).not.toHaveBeenCalled();
     expect(mockRes.status).toHaveBeenCalledWith(403);
     expect(mockRes.json).toHaveBeenCalledWith({
@@ -77,13 +55,10 @@ describe('CSRF Protection Middleware', () => {
     });
   });
 
-  it('allows requests with valid custom header', () => {
-    mockReq.method = 'POST';
-    if (mockReq.headers) {
-      mockReq.headers.origin = 'https://evil.com';
-      mockReq.headers['x-requested-with'] = 'XMLHttpRequest';
-    }
-    csrfProtection(mockReq as Request, mockRes as Response, mockNext);
+  it('allows a valid custom header', () => {
+    mockReq.headers!.origin = 'https://evil.com';
+    mockReq.headers!['x-requested-with'] = 'XMLHttpRequest';
+    run();
     expect(mockNext).toHaveBeenCalled();
     expect(mockRes.status).not.toHaveBeenCalled();
   });

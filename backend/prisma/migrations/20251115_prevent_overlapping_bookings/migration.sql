@@ -10,3 +10,5 @@ EXCLUDE USING gist (
   tsrange("startDate", "endDate") WITH &&
 )
 WHERE (status IN ('PENDING', 'CONFIRMED'));
+
+CREATE INDEX "Booking_listingId_startDate_endDate_idx" ON "Booking" ("listingId", "startDate", "endDate");

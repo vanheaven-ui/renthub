@@ -12,6 +12,45 @@ const toPublicUrls = (filePaths: string[] = []): string[] =>
     p.startsWith("http") ? p : `${SUPABASE_PUBLIC_BASE}/${p}`
   );
 
+// Pure function for booking validation - extracted for testability
+export interface BookingValidationInput {
+  startDate: string;
+  endDate: string;
+  listingOwnerId: string;
+  renterId: string;
+  listingStatus: string;
+}
+
+export interface BookingValidationError {
+  field: string;
+  message: string;
+}
+
+export const validateBooking = (
+  input: BookingValidationInput
+): BookingValidationError | null => {
+  const { startDate, endDate, listingOwnerId, renterId, listingStatus } = input;
+  
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  const now = new Date();
+
+  if (start >= end) {
+    return { field: "dates", message: "Invalid booking dates." };
+  }
+  if (start <= now) {
+    return { field: "startDate", message: "Check-in date must be in the future." };
+  }
+  if (listingOwnerId === renterId) {
+    return { field: "owner", message: "You cannot book your own listing." };
+  }
+  if (listingStatus !== "APPROVED") {
+    return { field: "status", message: "Listing is not available for booking." };
+  }
+
+  return null;
+};
+
 /**
  * Create a new booking
  */
@@ -27,25 +66,43 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
         .status(400)
         .json({ message: "All booking fields are required." });
 
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    const now = new Date();
-    if (start >= end)
-      return res.status(400).json({ message: "Invalid booking dates." });
-    if (start <= now)
-      return res.status(400).json({ message: "Check-in date must be in the future." });
-
     const listing = await prisma.listing.findUnique({
       where: { id: listingId },
     });
     if (!listing)
       return res.status(404).json({ message: "Listing not found." });
-    if (listing.ownerId === renterId)
-      return res
-        .status(403)
-        .json({ message: "You cannot book your own listing." });
-    if (listing.status !== "APPROVED")
-      return res.status(400).json({ message: "Listing is not available for booking." });
+
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+
+    // Use extracted validation function
+    const validationError = validateBooking({
+      startDate,
+      endDate,
+      listingOwnerId: listing.ownerId,
+      renterId,
+      listingStatus: listing.status,
+    });
+
+    if (validationError) {
+      const statusCode = validationError.field === "owner" ? 403 : 400;
+      return res.status(statusCode).json({ message: validationError.message });
+    }
+
+    // Check overlapping bookings
+    const overlappingBooking = await prisma.booking.findFirst({
+      where: {
+        listingId,
+        AND: [{ startDate: { lte: end } }, { endDate: { gte: start } }],
+        status: { in: ["PENDING", "CONFIRMED"] },
+      },
+    });
+    if (overlappingBooking) {
+      return res.status(400).json({
+        message: `This listing is already booked from ${overlappingBooking.startDate.toDateString()} to ${overlappingBooking.endDate.toDateString()}. Please choose different dates.`,
+        existingBooking: overlappingBooking,
+      });
+    }
 
     const dayCount = Math.ceil(
       (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)
