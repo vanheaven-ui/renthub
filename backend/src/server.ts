@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 import http from "http";
@@ -19,16 +20,67 @@ dotenv.config();
 
 const app = express();
 
-// Trust proxy (important for cookies and secure headers in production)
+// Trust proxy (important for cookies and secure headers in production, and for accurate rate limiting behind Render)
 app.set("trust proxy", 1);
 
-// CORS
+// Parse CORS_ORIGINS from environment
+function getCorsOrigins(): string[] {
+  const corsOrigins = process.env.CORS_ORIGINS;
+  const frontendUrl = process.env.FRONTEND_URL;
+  
+  if (!corsOrigins) {
+    return frontendUrl ? [frontendUrl] : [];
+  }
+  
+  return corsOrigins.split(',').map(origin => origin.trim()).filter(Boolean);
+}
+
+// CORS with allow-list
 const corsOptions = {
-  origin: process.env.FRONTEND_URL,
+  origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+    const allowedOrigins = getCorsOrigins();
+    if (allowedOrigins.length === 0) {
+      callback(null, true); // Allow all if not configured
+      return;
+    }
+
+    if (!origin) {
+      callback(null, true); // Allow requests with no origin (mobile apps, etc.)
+      return;
+    }
+
+    if (allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
   credentials: true,
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
 };
 app.use(cors(corsOptions));
+
+// Security headers with Helmet
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      scriptSrc: ["'self'"],
+      imgSrc: ["'self'", 'data:', 'https:'],
+      connectSrc: ["'self'", 'https:'],
+    },
+  },
+  hsts: {
+    maxAge: 31536000, // 1 year
+    includeSubDomains: true,
+    preload: true,
+  },
+  frameguard: {
+    action: 'deny',
+  },
+  xContentTypeOptions: true,
+}));
 
 // Core middleware
 app.use(express.json());

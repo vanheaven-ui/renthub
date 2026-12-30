@@ -4,6 +4,19 @@ import jwt from "jsonwebtoken";
 import * as cookie from "cookie";
 import { prisma } from "./lib/prisma";
 import { JWT_SECRET } from "./lib/jwt";
+
+// Parse CORS_ORIGINS from environment (same as server.ts)
+function getCorsOrigins(): string[] {
+  const corsOrigins = process.env.CORS_ORIGINS;
+  const frontendUrl = process.env.FRONTEND_URL;
+  
+  if (!corsOrigins) {
+    return frontendUrl ? [frontendUrl] : [];
+  }
+  
+  return corsOrigins.split(',').map(origin => origin.trim()).filter(Boolean);
+}
+
 const FRONTEND_URL = process.env.FRONTEND_URL;
 if (!FRONTEND_URL) {
   if (process.env.NODE_ENV === "production") {
@@ -11,7 +24,6 @@ if (!FRONTEND_URL) {
   }
   console.warn("FRONTEND_URL not set — defaulting to http://localhost:3000");
 }
-const SOCKET_ORIGIN = FRONTEND_URL || "http://localhost:3000";
 const COOKIE_NAME = process.env.AUTH_COOKIE_NAME || "token";
 
 // Maps to track users and their sockets
@@ -57,9 +69,11 @@ const sendOnlineStatusToBooking = async (
 export const initSocket = (httpServer: HttpServer): Server => {
   if (io) return io;
 
+  const allowedOrigins = getCorsOrigins();
+
   io = new Server(httpServer, {
     cors: {
-      origin: SOCKET_ORIGIN,
+      origin: allowedOrigins.length > 0 ? allowedOrigins : true,
       credentials: true,
     },
     maxHttpBufferSize: 1e8,
@@ -67,7 +81,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
     pingInterval: 25000,
   });
 
-  console.log("⚙️ Socket.IO initialized with origin:", SOCKET_ORIGIN);
+  console.log("⚙️ Socket.IO initialized with allowed origins:", allowedOrigins.length > 0 ? allowedOrigins : 'all');
 
   // --- Authentication Middleware
   io.use((socket, next) => {
