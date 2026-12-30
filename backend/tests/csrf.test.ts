@@ -34,8 +34,17 @@ describe('CSRF Protection Middleware', () => {
     expect(mockRes.status).not.toHaveBeenCalled();
   });
 
-  it('rejects another origin without the custom header', () => {
+  it('rejects unknown origins', () => {
     mockReq.headers!.origin = 'https://evil.com';
+    run();
+    expect(mockNext).not.toHaveBeenCalled();
+    expect(mockRes.status).toHaveBeenCalledWith(403);
+    expect(mockRes.json).toHaveBeenCalledWith({
+      message: 'CSRF protection: origin not allowed',
+    });
+  });
+
+  it('rejects requests without origin and without custom header', () => {
     run();
     expect(mockNext).not.toHaveBeenCalled();
     expect(mockRes.status).toHaveBeenCalledWith(403);
@@ -44,8 +53,7 @@ describe('CSRF Protection Middleware', () => {
     });
   });
 
-  it('rejects an invalid custom header value', () => {
-    mockReq.headers!.origin = 'https://evil.com';
+  it('rejects requests without origin and invalid custom header', () => {
     mockReq.headers!['x-requested-with'] = 'InvalidValue';
     run();
     expect(mockNext).not.toHaveBeenCalled();
@@ -55,8 +63,7 @@ describe('CSRF Protection Middleware', () => {
     });
   });
 
-  it('allows a valid custom header', () => {
-    mockReq.headers!.origin = 'https://evil.com';
+  it('allows requests without origin but with valid custom header', () => {
     mockReq.headers!['x-requested-with'] = 'XMLHttpRequest';
     run();
     expect(mockNext).toHaveBeenCalled();
