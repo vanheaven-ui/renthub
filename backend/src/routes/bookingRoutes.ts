@@ -17,7 +17,7 @@ const router = Router();
 const createBookingLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 20,
-  keyGenerator: (req) => (req as AuthRequest).user?.userId ?? req.ip ?? "unknown",
+  keyGenerator: (req) => (req as AuthRequest).user?.userId ?? (req as any).ip,
   message: { message: "Too many booking requests. Please wait before trying again." },
   standardHeaders: true,
   legacyHeaders: false,

@@ -10,7 +10,7 @@ const router = Router();
 const aiLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 30,
-  keyGenerator: (req) => req.ip ?? "unknown",
+  // Default keyGenerator handles IPv6 correctly when trust proxy is enabled
   message: { message: "AI request limit reached. Please wait before trying again." },
   standardHeaders: true,
   legacyHeaders: false,

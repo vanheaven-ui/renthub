@@ -6,12 +6,14 @@ import {
   loginLimiter,
   registerLimiter,
 } from "../middleware/rateLimitMiddleware";
+import { validateRequest } from "../middleware/validationMiddleware";
+import { registerSchema, loginSchema } from "../validation/schemas";
 
 const router = Router();
 
 // Public Routes
-router.post("/register", csrfProtection, registerLimiter, register);
-router.post("/login", csrfProtection, loginLimiter, login);
+router.post("/register", csrfProtection, registerLimiter, validateRequest(registerSchema), register);
+router.post("/login", csrfProtection, loginLimiter, validateRequest(loginSchema), login);
 
 // Protected Routes (These require a valid token)
 router.get("/me", authenticateToken, getMe);

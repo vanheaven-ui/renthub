@@ -14,7 +14,7 @@ const router = Router();
 const otpLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 10,
-  keyGenerator: (req) => (req as AuthRequest).user?.userId ?? req.ip ?? "unknown",
+  keyGenerator: (req) => (req as AuthRequest).user?.userId ?? (req as any).ip,
   message: { message: "Too many OTP requests. Please wait before trying again." },
   standardHeaders: true,
   legacyHeaders: false,
@@ -23,7 +23,7 @@ const otpLimiter = rateLimit({
 const paymentLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 20,
-  keyGenerator: (req) => (req as AuthRequest).user?.userId ?? req.ip ?? "unknown",
+  keyGenerator: (req) => (req as AuthRequest).user?.userId ?? (req as any).ip,
   message: { message: "Too many payment requests. Please wait before trying again." },
   standardHeaders: true,
   legacyHeaders: false,

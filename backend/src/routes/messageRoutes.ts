@@ -17,7 +17,7 @@ const router = Router({ mergeParams: true });
 const messageLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 100,
-  keyGenerator: (req) => (req as AuthRequest).user?.userId ?? req.ip ?? "unknown",
+  keyGenerator: (req) => (req as AuthRequest).user?.userId ?? (req as any).ip,
   message: { message: "Too many message requests. Please wait before trying again." },
   standardHeaders: true,
   legacyHeaders: false,
