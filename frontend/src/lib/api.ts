@@ -18,8 +18,6 @@ import {
   PaginatedMessages,
   AskExpertPayload,
   AskExpertResponse,
-  GenerateDescriptionPayload,
-  GenerateDescriptionResponse,
   UnreadCount,
   VerifyOtpResponse,
   VerifyOtpPayload,
@@ -409,17 +407,6 @@ export const askUgandaRentalExpert = async (
     {
       silenceToast: true,
     } as CustomAxiosRequestConfig
-  );
-  return res.data;
-};
-
-export const generateListingDescription = async (
-  payload: GenerateDescriptionPayload
-): Promise<GenerateDescriptionResponse> => {
-  const res: AxiosResponse<GenerateDescriptionResponse> = await api.post(
-    "/api/ai/generate-description",
-    payload,
-    { silenceToast: true } as CustomAxiosRequestConfig
   );
   return res.data;
 };

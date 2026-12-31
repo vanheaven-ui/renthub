@@ -241,15 +241,6 @@ export interface AskExpertResponse {
   contextUsed: boolean;
 }
 
-export interface GenerateDescriptionPayload {
-  basicDetails: string;
-}
-
-export interface GenerateDescriptionResponse {
-  success: boolean;
-  generatedDescription: string;
-}
-
 export interface MessageWithDelivered extends Message {
   delivered?: boolean;
 }

@@ -6,15 +6,15 @@
 
 ## Current Phase
 
-**Status:** Phase 4: Data Integrity - In Progress
+**Status:** Phase 5: AI Search - Complete
 
-**Branch:** `phase-04-data-integrity`
+**Branch:** `phase-05-ai-search`
 
 ---
 
 ## Next Action
 
-User to commit and push Phase 4 changes.
+User to commit and push Phase 5 changes.
 
 ---
 
@@ -26,8 +26,8 @@ User to commit and push Phase 4 changes.
 | Phase 1: Urgent Fixes | Completed | 2026-12-26 | JWT secret, public email, listing status (commit 4eaa7ec) |
 | Phase 2: Build + Tests + CI | Completed | 2026-12-26 | Jest tests, GitHub Actions CI (commit 4eaa7ec) |
 | Phase 3: Security | Completed | 2026-12-30 | CSRF origin allow-list, Zod validation (auth only), rate limits, upload validation, Helmet, CORS allow-list (commit 91ba3a9) |
-| Phase 4: Data Integrity | In Progress | 2026-12-31 | Price snapshot, composite index, timezone documentation |
-| Phase 5: AI Feature | Not Started | - | Tool calling, evals, safety |
+| Phase 4: Data Integrity | Completed | 2026-12-31 | Price snapshot, composite index, timezone documentation (commit c944c1c) |
+| Phase 5: AI Search | Completed | 2026-12-31 | GEMINI_MODEL env, tool calling, streaming, Zod on AI routes, Socket.io fix |
 | Phase 6: Public Pages | Not Started | - | SSR, SEO, a11y |
 | Phase 7: Operations | Not Started | - | Logging, Sentry, health checks |
 | Phase 8: Presentation | Not Started | - | README, diagrams, screenshots |
@@ -56,6 +56,29 @@ User to commit and push Phase 4 changes.
   - This work is deferred to future phases
 - **Fix commit:** 91ba3a9 - Applied Zod to auth routes, fixed IPv6 rate limiting, fixed Socket.io/CORS fallback behavior
 
+### Phase 4: Data Integrity
+- Added pricePerDayAtBooking field to Booking model
+- Added composite index on (listingId, status, startDate)
+- Booking creation stores price snapshot
+- Date changes use stored price (listing price changes don't affect existing bookings)
+- Socket.io CORS fallback fixed (throws if both CORS_ORIGINS and FRONTEND_URL empty)
+- Created TIMEZONES.md documentation
+- **Commit:** c944c1c
+
+### Phase 5: AI Search
+- Added GEMINI_MODEL environment variable (gemini-3.5-flash-lite)
+- Implemented search_listings tool with proper @google/genai types (FunctionDeclaration, Type, Tool, FunctionResponse)
+- Implemented tool calling with function responses sent back to Gemini
+- Implemented streaming responses for ask-expert endpoint
+- Added 500 character query limit and 500 word answer limit
+- Added per-IP and per-user rate limits (30 req/hour)
+- Applied Zod validation to AI routes
+- Restored listingId support for optional listing context
+- Removed Socket.io allow-all fallback (throws if both CORS_ORIGINS and FRONTEND_URL empty)
+- Frontend: streaming with fetch, X-Requested-With, credentials: include
+- Added 10 eval tests (dev only, excluded from CI via jest.config.evals.js)
+- Updated test setup to use gemini-3.5-flash-lite
+
 ---
 
 ## Lessons Learned
@@ -68,6 +91,11 @@ User to commit and push Phase 4 changes.
 - Socket.io and CORS must fall back to FRONTEND_URL when CORS_ORIGINS is unset
 - Price snapshot backfill used totalPrice / dayCount (not current listing price)
 - Date changes return 409 for overlaps (consistent with creation)
+- GEMINI_MODEL and GEMINI_API_KEY must be set; friendly error if missing
+- @google/genai tool calling requires specific imports: FunctionDeclaration, Type, Tool, FunctionResponse
+- FunctionResponse is a class, not a utility function in v1.22.0
+- Eval tests converted to JS to avoid TypeScript strict typing issues with Prisma mocks
+- Eval tests use a separate Jest config (jest.config.evals.js) to exclude from CI
 
 ---
 
@@ -81,4 +109,5 @@ None currently.
 
 - `phase-safety-net-ai-planning` → `develop` (merged, commit 4eaa7ec)
 - `phase-03-security` → `develop` (merged via develop, commit 91ba3a9)
-- `phase-04-data-integrity` → `develop` (in progress, pending commit)
+- `phase-04-data-integrity` → `develop` (merged via develop, commit c944c1c)
+- `phase-05-ai-search` → `develop` (in progress, pending commit)

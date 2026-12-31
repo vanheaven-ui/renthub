@@ -13,7 +13,8 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "test:typecheck": "tsc --project tsconfig.test.json --noEmit"
+    "test:typecheck": "tsc --project tsconfig.test.json --noEmit",
+    "test:ai-evals": "jest tests/ai-evals.test.js --no-coverage --config jest.config.evals.js"
   },
   "engines": {
     "node": ">=18.17.0"

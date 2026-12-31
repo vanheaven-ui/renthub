@@ -63,7 +63,7 @@ export const sendMessageSchema = z.object({
 
 // AI validation schemas
 export const askExpertSchema = z.object({
-  question: z.string().min(5, 'Question must be at least 5 characters').max(500, 'Question must be less than 500 characters'),
+  question: z.string().min(1, 'Question cannot be empty').max(500, 'Question must be 500 characters or less'),
   listingId: z.string().uuid('Invalid listing ID').optional(),
 });
 
