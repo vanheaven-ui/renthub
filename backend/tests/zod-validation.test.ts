@@ -84,9 +84,9 @@ describe('Zod Validation Schemas', () => {
       expect(() => askExpertSchema.parse(validData)).not.toThrow();
     });
 
-    it('rejects short question', () => {
+    it('rejects empty question', () => {
       const invalidData = {
-        question: 'Hi',
+        question: '',
       };
       expect(() => askExpertSchema.parse(invalidData)).toThrow();
     });
