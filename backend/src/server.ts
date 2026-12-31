@@ -27,11 +27,11 @@ app.set("trust proxy", 1);
 function getCorsOrigins(): string[] {
   const corsOrigins = process.env.CORS_ORIGINS;
   const frontendUrl = process.env.FRONTEND_URL;
-  
+
   if (!corsOrigins) {
     return frontendUrl ? [frontendUrl] : [];
   }
-  
+
   return corsOrigins.split(',').map(origin => origin.trim()).filter(Boolean);
 }
 
@@ -40,7 +40,7 @@ const corsOptions = {
   origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
     const allowedOrigins = getCorsOrigins();
     if (allowedOrigins.length === 0) {
-      callback(null, true); // Allow all if not configured
+      callback(new Error('CORS_ORIGINS or FRONTEND_URL must be set'));
       return;
     }
 
