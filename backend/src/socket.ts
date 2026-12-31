@@ -71,13 +71,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
   const allowedOrigins = getCorsOrigins();
 
-  if (allowedOrigins.length === 0) {
-    throw new Error("CORS_ORIGINS or FRONTEND_URL must be set for Socket.IO");
-  }
-
   io = new Server(httpServer, {
     cors: {
-      origin: allowedOrigins,
+      origin: allowedOrigins.length > 0 ? allowedOrigins : true,
       credentials: true,
     },
     maxHttpBufferSize: 1e8,
@@ -85,7 +81,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
     pingInterval: 25000,
   });
 
-  console.log("⚙️ Socket.IO initialized with allowed origins:", allowedOrigins);
+  console.log("⚙️ Socket.IO initialized with allowed origins:", allowedOrigins.length > 0 ? allowedOrigins : 'all (fallback)');
 
   // --- Authentication Middleware
   io.use((socket, next) => {

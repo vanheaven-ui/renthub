@@ -68,12 +68,13 @@ model Booking {
   owner   User   @relation("OwnerBookings", fields: [ownerId], references: [id], onDelete: Cascade)
   ownerId String
 
-  startDate     DateTime
-  endDate       DateTime
-  status        BookingStatus @default(PENDING)
-  totalPrice    Int
-  paymentStatus PaymentStatus @default(PENDING)
-  transactionId String?
+  startDate          DateTime
+  endDate            DateTime
+  status             BookingStatus @default(PENDING)
+  totalPrice         Int
+  pricePerDayAtBooking Int
+  paymentStatus      PaymentStatus @default(PENDING)
+  transactionId      String?
 
   messages Message[]
 
@@ -87,6 +88,7 @@ model Booking {
   @@index([status])
   @@index([createdAt])
   @@index([listingId, startDate, endDate])
+  @@index([listingId, status, startDate])
 }
 
 model Message {

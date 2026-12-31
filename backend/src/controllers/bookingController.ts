@@ -117,6 +117,7 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
         startDate: start,
         endDate: end,
         totalPrice,
+        pricePerDayAtBooking: listing.pricePerDay,
         status: "PENDING",
         paymentStatus: "PENDING",
       },
@@ -410,23 +411,17 @@ export const updateBookingDates = async (req: AuthRequest, res: Response) => {
 
     if (overlapping) {
       return res
-        .status(400)
+        .status(409)
         .json({
           message: `This listing is already booked from ${overlapping.startDate.toDateString()} to ${overlapping.endDate.toDateString()}.`,
         });
     }
 
-    // Recalculate price
-    const listing = await prisma.listing.findUnique({
-      where: { id: booking.listingId },
-    });
-    if (!listing)
-      return res.status(404).json({ message: "Listing not found." });
-
+    // Recalculate price using stored pricePerDayAtBooking (not current listing price)
     const dayCount = Math.ceil(
       (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)
     );
-    const totalPrice = dayCount * listing.pricePerDay;
+    const totalPrice = dayCount * booking.pricePerDayAtBooking;
 
     const updatedBooking = await prisma.booking.update({
       where: { id },
@@ -444,8 +439,14 @@ export const updateBookingDates = async (req: AuthRequest, res: Response) => {
         message: "Booking dates updated successfully.",
         booking: updatedBooking,
       });
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error updating booking dates:", error);
+    // Handle EXCLUDE constraint violation (overlapping bookings)
+    if (error.code === 'P2002' || error.message?.includes('no_overlapping_bookings')) {
+      return res.status(409).json({
+        message: "This listing is already booked for the selected dates. Please choose different dates.",
+      });
+    }
     res.status(500).json({ message: "Internal server error." });
   }
 };
