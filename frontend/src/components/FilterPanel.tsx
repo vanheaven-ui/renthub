@@ -14,6 +14,7 @@ interface FilterPanelProps {
   filters: FilterOptions;
   setFilters: Dispatch<SetStateAction<FilterOptions>>;
   onFilterApply?: () => void; // optional callback for scroll/apply
+  onFilterChange?: () => void; // callback when filters change (to reset page)
   isCompact?: boolean; // determines compact vs full layout
 }
 
@@ -21,6 +22,7 @@ const FilterPanel = ({
   filters,
   setFilters,
   onFilterApply,
+  onFilterChange,
   isCompact = false,
 }: FilterPanelProps) => {
   const [minPrice, setMinPrice] = useState<string>(
@@ -33,15 +35,25 @@ const FilterPanel = ({
   const [location, setLocation] = useState<string>(filters.location || "");
 
   const applyFilters = () => {
+    const min = minPrice ? parseInt(minPrice) : null;
+    const max = maxPrice ? parseInt(maxPrice) : null;
+
+    // Validate price range
+    if (min !== null && max !== null && min > max) {
+      alert("Minimum price cannot be greater than maximum price");
+      return;
+    }
+
     setFilters({
       ...filters,
-      minPrice: minPrice ? parseInt(minPrice) : null,
-      maxPrice: maxPrice ? parseInt(maxPrice) : null,
+      minPrice: min,
+      maxPrice: max,
       search: search || null,
       location: location || null,
     });
 
     if (onFilterApply) onFilterApply();
+    if (onFilterChange) onFilterChange();
   };
 
   const clearFilters = () => {
@@ -72,6 +84,8 @@ const FilterPanel = ({
             placeholder="Search by title or description"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            maxLength={200}
+            aria-label="Search listings by title or description"
             className="flex-1 min-w-[180px] md:min-w-[220px] px-4 py-2 rounded-2xl border border-gray-300 focus:ring-2 focus:ring-purple-400 outline-none"
           />
           <input
@@ -79,6 +93,8 @@ const FilterPanel = ({
             placeholder="Location"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
+            maxLength={100}
+            aria-label="Filter by location"
             className="flex-1 min-w-[120px] md:min-w-[160px] px-4 py-2 rounded-2xl border border-gray-300 focus:ring-2 focus:ring-purple-400 outline-none"
           />
           <input
@@ -86,6 +102,8 @@ const FilterPanel = ({
             placeholder="Min Price"
             value={minPrice}
             onChange={(e) => setMinPrice(e.target.value)}
+            min="0"
+            aria-label="Minimum price per day"
             className="flex-1 min-w-[100px] md:min-w-[140px] px-4 py-2 rounded-2xl border border-gray-300 focus:ring-2 focus:ring-purple-400 outline-none"
           />
           <input
@@ -93,6 +111,8 @@ const FilterPanel = ({
             placeholder="Max Price"
             value={maxPrice}
             onChange={(e) => setMaxPrice(e.target.value)}
+            min="0"
+            aria-label="Maximum price per day"
             className="flex-1 min-w-[100px] md:min-w-[140px] px-4 py-2 rounded-2xl border border-gray-300 focus:ring-2 focus:ring-purple-400 outline-none"
           />
           <button

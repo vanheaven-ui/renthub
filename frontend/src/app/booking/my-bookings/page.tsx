@@ -144,7 +144,7 @@ const MyBookingsPage = () => {
   const bookingIds = useMemo(() => bookings?.map((b) => b.id) ?? [], [bookings]);
 
   const { data: unreadCounts } = useQuery<UnreadCount[]>({
-    queryKey: ["unreadMessagesBatch", bookingIds],
+    queryKey: ["unreadMessagesBatch"], // Remove bookingIds from key to avoid cache invalidation on tab switch
     queryFn: async () => (bookingIds.length > 0 ? getUnreadMessagesBatch(bookingIds) : []),
     enabled: bookingIds.length > 0,
   });
@@ -161,14 +161,14 @@ const MyBookingsPage = () => {
   const handleUnreadUpdate = useCallback(
     (data: { bookingId: string; count: number }) => {
       queryClient.setQueryData<UnreadCount[]>(
-        ["unreadMessagesBatch", bookingIds],
+        ["unreadMessagesBatch"],
         (old = []) =>
           old.map((item) =>
             item.bookingId === data.bookingId ? { ...item, unreadCount: data.count } : item
           )
       );
     },
-    [queryClient, bookingIds]
+    [queryClient]
   );
 
   const handleStatusUpdate = useCallback(
@@ -326,7 +326,7 @@ const MyBookingsPage = () => {
   const openChat = (bookingId: string) => {
     setActiveBookingId(bookingId);
     queryClient.setQueryData<UnreadCount[]>(
-      ["unreadMessagesBatch", bookingIds],
+      ["unreadMessagesBatch"],
       (old = []) =>
         old.map((i) => (i.bookingId === bookingId ? { ...i, unreadCount: 0 } : i))
     );

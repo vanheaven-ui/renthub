@@ -95,6 +95,12 @@ api.interceptors.response.use(
         case 409:
           errorMessage = backendErrorMsg || "Conflict. The resource is already in use.";
           break;
+        case 429:
+          // Rate limit exceeded - show friendly message but don't block
+          errorMessage = backendErrorMsg || "Please slow down. You're sending too many requests.";
+          // Don't show toast for 429 to avoid blocking chat
+          console.warn("Rate limit exceeded:", errorMessage);
+          break;
         case 500:
           errorMessage = backendErrorMsg || "Server error. Please try again later.";
           break;

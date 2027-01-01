@@ -1,4 +1,4 @@
-import { socket, connectSocket } from "@/lib/socket";
+import { socket, connectSocket, addJoinedRoom, removeJoinedRoom, isRoomJoined } from "@/lib/socket";
 import {
   Message,
   SendMessagePayload,
@@ -31,9 +31,6 @@ interface SendMessageErrorPayload {
   tempId: string;
 }
 
-// Track joined rooms to avoid duplicates
-const joinedRooms = new Set<string>();
-
 // Local timeouts for debounced typing
 const typingTimeouts = new Map<string, NodeJS.Timeout>();
 
@@ -53,24 +50,22 @@ const emitSafe = <T = unknown>(event: string, payload?: T): void => {
 // Room management
 // ---------------------------
 export const joinBookingRoom = (bookingId: string) => {
-  if (!joinedRooms.has(bookingId)) {
+  if (!isRoomJoined(bookingId)) {
     emitSafe("joinBookingRoom", bookingId);
-    joinedRooms.add(bookingId);
+    addJoinedRoom(bookingId);
   }
 };
 
 export const leaveBookingRoom = (bookingId: string) => {
-  if (joinedRooms.has(bookingId)) {
-    emitSafe("leaveRoom", bookingId);
-    joinedRooms.delete(bookingId);
-  }
+  emitSafe("leaveRoom", bookingId);
+  removeJoinedRoom(bookingId);
 };
 
 // ---------------------------
 // Messaging
 // ---------------------------
 export const sendMessageSocket = (
-  payload: SendMessagePayload & { tempId?: string }
+  payload: SendMessagePayload & { tempId?: string; clientId?: string }
 ) => {
   emitSafe("sendMessageSocket", payload);
 };

@@ -28,8 +28,31 @@ const COOKIE_NAME = process.env.AUTH_COOKIE_NAME || "token";
 
 // Maps to track users and their sockets
 export const activeUsers = new Map<string, Set<string>>(); // userId => socketIds
-export const unreadCounts = new Map<string, Map<string, number>>(); // userId => bookingId => count
 export const lastSeen = new Map<string, string>(); // userId => ISO string
+
+// Socket.io rate limiting for send messages (per user, per minute)
+export const socketSendCounts = new Map<string, { count: number; resetTime: number }>(); // userId => { count, resetTime }
+
+export function checkSocketRateLimit(userId: string): boolean {
+  const now = Date.now();
+  const windowMs = 60 * 1000; // 1 minute
+  const maxSends = 30; // 30 sends per minute
+
+  const userLimit = socketSendCounts.get(userId);
+
+  if (!userLimit || now > userLimit.resetTime) {
+    // Reset or initialize
+    socketSendCounts.set(userId, { count: 1, resetTime: now + windowMs });
+    return true;
+  }
+
+  if (userLimit.count >= maxSends) {
+    return false;
+  }
+
+  userLimit.count++;
+  return true;
+}
 
 let io: Server;
 
@@ -42,6 +65,7 @@ interface SendMessageEvent {
   receiverId: string;
   content: string;
   tempId?: string;
+  clientId?: string;
 }
 
 // Helper to emit online status only to the other participant of a booking
@@ -115,6 +139,38 @@ export const initSocket = (httpServer: HttpServer): Server => {
     activeUsers.get(userId)!.add(socket.id);
     socket.join(userId);
 
+    // --- Join Booking Room
+    socket.on("joinBookingRoom", async (bookingId: string) => {
+      if (!bookingId) return;
+
+      try {
+        // Verify user is participant in the booking
+        const booking = await prisma.booking.findUnique({
+          where: { id: bookingId },
+          select: { ownerId: true, renterId: true },
+        });
+
+        if (!booking) return;
+        if (booking.ownerId !== userId && booking.renterId !== userId) {
+          console.warn(`[SOCKET] User ${userId} tried to join booking ${bookingId} without authorization`);
+          return;
+        }
+
+        socket.join(bookingId);
+        console.log(`[SERVER] ${userId} joined booking room ${bookingId}`);
+      } catch (err) {
+        console.error("❌ joinBookingRoom error:", err);
+      }
+    });
+
+    // --- Leave Room
+    socket.on("leaveRoom", (room: string) => {
+      if (room) {
+        socket.leave(room);
+        console.log(`[SERVER] ${userId} left room ${room}`);
+      }
+    });
+
     // --- Typing Events
     const typingTimeouts = new Map<string, NodeJS.Timeout>();
 
@@ -143,15 +199,61 @@ export const initSocket = (httpServer: HttpServer): Server => {
     // --- Send Message
     socket.on(
       "sendMessageSocket",
-      async ({ bookingId, receiverId, content, tempId }: SendMessageEvent) => {
+      async ({ bookingId, receiverId, content, tempId, clientId }: SendMessageEvent) => {
         if (!bookingId || !receiverId || !content) return;
 
         const senderId = userId;
 
+        // Check Socket.io rate limit
+        if (!checkSocketRateLimit(senderId)) {
+          socket.emit("sendMessageError", { error: "Too many messages. Please wait before trying again.", tempId });
+          return;
+        }
+
+        // Validate message length
+        if (content.length > 5000) {
+          socket.emit("sendMessageError", { error: "Message too long (max 5000 characters)", tempId });
+          return;
+        }
+
         try {
+          // Verify user is participant in the booking
+          const booking = await prisma.booking.findUnique({
+            where: { id: bookingId },
+            select: { ownerId: true, renterId: true, status: true },
+          });
+
+          if (!booking) {
+            socket.emit("sendMessageError", { error: "Booking not found", tempId });
+            return;
+          }
+          if (booking.ownerId !== senderId && booking.renterId !== senderId) {
+            socket.emit("sendMessageError", { error: "Not authorized to send messages", tempId });
+            return;
+          }
+          if (booking.status === "CANCELED") {
+            socket.emit("sendMessageError", { error: "Cannot send messages for canceled bookings", tempId });
+            return;
+          }
+          if (receiverId !== booking.ownerId && receiverId !== booking.renterId) {
+            socket.emit("sendMessageError", { error: "Invalid receiver", tempId });
+            return;
+          }
+
+          // Check for duplicate by clientId
+          if (clientId) {
+            const existing = await prisma.message.findUnique({
+              where: { clientId },
+            });
+            if (existing) {
+              socket.emit("sendMessageError", { error: "Duplicate message", tempId });
+              return;
+            }
+          }
+
           // Persist message
           const savedMessage = await prisma.message.create({
-            data: { bookingId, senderId, receiverId, content },
+            data: { bookingId, senderId, receiverId, content, clientId },
             include: {
               sender: {
                 select: { id: true, name: true, profilePicture: true },
@@ -179,13 +281,11 @@ export const initSocket = (httpServer: HttpServer): Server => {
           // Emit full message to receivers only
           socket.to(bookingId).emit("newMessage", fullMessage);
 
-          // Update unread counts
+          // Update unread count from database
           if (receiverId !== senderId) {
-            if (!unreadCounts.has(receiverId))
-              unreadCounts.set(receiverId, new Map());
-            const count =
-              (unreadCounts.get(receiverId)!.get(bookingId) ?? 0) + 1;
-            unreadCounts.get(receiverId)!.set(bookingId, count);
+            const count = await prisma.message.count({
+              where: { bookingId, receiverId, read: false },
+            });
             io.to(receiverId).emit("updateUnreadCount", { bookingId, count });
           }
 
@@ -207,15 +307,30 @@ export const initSocket = (httpServer: HttpServer): Server => {
         if (!bookingId) return;
 
         const receiverId = userId;
-        unreadCounts.get(receiverId)?.set(bookingId, 0);
-        io.to(receiverId).emit("updateUnreadCount", { bookingId, count: 0 });
 
         try {
+          // Verify user is participant in the booking
+          const booking = await prisma.booking.findUnique({
+            where: { id: bookingId },
+            select: { ownerId: true, renterId: true },
+          });
+
+          if (!booking) return;
+          if (booking.ownerId !== receiverId && booking.renterId !== receiverId) {
+            return;
+          }
+
           const result = await prisma.message.updateMany({
             where: { bookingId, receiverId, read: false },
             data: { read: true, readAt: new Date() },
           });
           console.log(`[SERVER] ${result.count} messages marked as read`);
+
+          // Emit updated count from database
+          const count = await prisma.message.count({
+            where: { bookingId, receiverId, read: false },
+          });
+          io.to(receiverId).emit("updateUnreadCount", { bookingId, count });
         } catch (err) {
           console.error("❌ markMessagesAsRead DB error:", err);
         }

@@ -13,31 +13,52 @@ import { csrfProtection } from "../middleware/csrfMiddleware";
 
 const router = Router({ mergeParams: true });
 
-// Rate limits
-const messageLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  max: 100,
+// Per-user, per-minute rate limits
+export const readLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 120, // 120 read requests per minute
   keyGenerator: (req) => (req as AuthRequest).user?.userId ?? (req as any).ip,
-  message: { message: "Too many message requests. Please wait before trying again." },
+  message: { message: "Too many read requests. Please wait before trying again." },
   standardHeaders: true,
   legacyHeaders: false,
+  skipSuccessfulRequests: false,
+});
+
+export const markReadLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 60, // 60 mark-read requests per minute
+  keyGenerator: (req) => (req as AuthRequest).user?.userId ?? (req as any).ip,
+  message: { message: "Too many mark-read requests. Please wait before trying again." },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: false,
+});
+
+export const sendLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 30, // 30 send requests per minute
+  keyGenerator: (req) => (req as AuthRequest).user?.userId ?? (req as any).ip,
+  message: { message: "Too many send requests. Please wait before trying again." },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: false,
 });
 
 // Get all messages for a booking
-router.get("/:bookingId/messages", authenticateToken, messageLimiter, getBookingMessages);
+router.get("/:bookingId/messages", authenticateToken, readLimiter, getBookingMessages);
 
 // Send a message for a booking
-router.post("/:bookingId/messages", authenticateToken, csrfProtection, messageLimiter, sendMessage);
+router.post("/:bookingId/messages", authenticateToken, csrfProtection, sendLimiter, sendMessage);
 
 // Get unread messages for a booking
-router.get("/:bookingId/messages/unread", authenticateToken, messageLimiter, getUnreadMessages);
+router.get("/:bookingId/messages/unread", authenticateToken, readLimiter, getUnreadMessages);
 
 // Mark messages as read
 router.patch(
   "/:bookingId/messages/read",
   authenticateToken,
   csrfProtection,
-  messageLimiter,
+  markReadLimiter,
   markMessagesAsRead
 );
 
@@ -45,11 +66,11 @@ router.patch(
 router.post(
   "/unread/batch",
   authenticateToken,
-  messageLimiter,
+  readLimiter,
   getUnreadMessagesBatch
 );
 
 // Online status
-router.get("/online-status/:userId", authenticateToken, messageLimiter, getOnlineStatus);
+router.get("/online-status/:userId", authenticateToken, readLimiter, getOnlineStatus);
 
 export default router;
