@@ -14,6 +14,20 @@ const toPublicUrl = (filePath?: string | null): string | null => {
 export const getBookingMessages = async (req: Request, res: Response) => {
   try {
     const { bookingId } = req.params;
+    const userId = (req as AuthRequest).user?.userId;
+    if (!userId) return res.status(401).json({ error: "User not authenticated" });
+
+    // Verify user is participant in the booking
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { ownerId: true, renterId: true, status: true },
+    });
+
+    if (!booking) return res.status(404).json({ error: "Booking not found" });
+    if (booking.ownerId !== userId && booking.renterId !== userId) {
+      return res.status(403).json({ error: "You are not authorized to view messages for this booking" });
+    }
+
     // Use a much larger limit for fast chat loading, capped at 100
     const limit = Math.min(Number(req.query.limit ?? 50), 100);
     const cursor = req.query.cursor ? String(req.query.cursor) : undefined;
@@ -75,6 +89,23 @@ export const sendMessage = async (req: Request, res: Response) => {
     if (!bookingId || !receiverId || !content)
       return res.status(400).json({ error: "Missing fields" });
 
+    // Verify user is participant in the booking
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { ownerId: true, renterId: true, status: true },
+    });
+
+    if (!booking) return res.status(404).json({ error: "Booking not found" });
+    if (booking.ownerId !== senderId && booking.renterId !== senderId) {
+      return res.status(403).json({ error: "You are not authorized to send messages for this booking" });
+    }
+    if (booking.status === "CANCELED") {
+      return res.status(403).json({ error: "Cannot send messages for canceled bookings" });
+    }
+    if (receiverId !== booking.ownerId && receiverId !== booking.renterId) {
+      return res.status(400).json({ error: "Receiver must be the booking owner or renter" });
+    }
+
     // Persist message
     const savedMessage = await prisma.message.create({
       data: { bookingId, senderId, receiverId, content },
@@ -113,6 +144,17 @@ export const getUnreadMessages = async (req: Request, res: Response) => {
     const { bookingId } = req.params;
     const userId = (req as AuthRequest).user?.userId;
     if (!userId) return res.status(401).json({ error: "User not authenticated" });
+
+    // Verify user is participant in the booking
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { ownerId: true, renterId: true },
+    });
+
+    if (!booking) return res.status(404).json({ error: "Booking not found" });
+    if (booking.ownerId !== userId && booking.renterId !== userId) {
+      return res.status(403).json({ error: "You are not authorized to view messages for this booking" });
+    }
 
     const count = await prisma.message.count({
       where: { bookingId, receiverId: userId, read: false },
@@ -163,6 +205,17 @@ export const markMessagesAsRead = async (req: Request, res: Response) => {
     const { bookingId } = req.params;
     const userId = (req as AuthRequest).user?.userId;
     if (!userId) return res.status(401).json({ error: "User not authenticated" });
+
+    // Verify user is participant in the booking
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { ownerId: true, renterId: true },
+    });
+
+    if (!booking) return res.status(404).json({ error: "Booking not found" });
+    if (booking.ownerId !== userId && booking.renterId !== userId) {
+      return res.status(403).json({ error: "You are not authorized to mark messages for this booking" });
+    }
 
     await prisma.message.updateMany({
       where: { bookingId, receiverId: userId, read: false },

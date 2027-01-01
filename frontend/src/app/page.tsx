@@ -63,8 +63,12 @@ function HomeContent() {
   const [activeCategory, setActiveCategory] = useState<string | null>(
     searchParams.get("category")
   );
+  const [page, setPage] = useState(() => {
+    const pageParam = searchParams.get("page");
+    return pageParam ? Math.max(1, Number(pageParam)) : 1;
+  });
 
-  // Sync filters to URL without triggering Next.js navigation (no page reload)
+  // Sync filters and page to URL without triggering Next.js navigation (no page reload)
   useEffect(() => {
     const params = new URLSearchParams();
     if (filters.category) params.set("category", filters.category);
@@ -72,20 +76,18 @@ function HomeContent() {
     if (filters.maxPrice != null) params.set("maxPrice", String(filters.maxPrice));
     if (filters.search) params.set("search", filters.search);
     if (filters.location) params.set("location", filters.location);
+    if (page > 1) params.set("page", String(page));
     const qs = params.toString();
     window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
-  }, [filters]);
+  }, [filters, page]);
 
   const handleCategorySelect = (category: string | null) => {
     setActiveCategory(category);
     setFilters((prev) => ({
       ...prev,
       category: prev.category === category ? null : category,
-      minPrice: null,
-      maxPrice: null,
-      search: null,
-      location: null,
     }));
+    setPage(1); // Reset to page 1 when category changes
     scrollToListings();
   };
 
@@ -103,8 +105,8 @@ function HomeContent() {
     error: listingsError,
     refetch: refetchListings,
   } = useQuery<{ listings: Listing[]; pagination: { total: number; pages: number } }>({
-    queryKey: ["listings", filters],
-    queryFn: () => getListings(filters),
+    queryKey: ["listings", filters, page],
+    queryFn: () => getListings(filters, page),
     placeholderData: keepPreviousData,
   });
 
@@ -236,6 +238,7 @@ function HomeContent() {
               filters={filters}
               setFilters={setFilters}
               onFilterApply={scrollToListings}
+              onFilterChange={() => setPage(1)}
               isCompact={false}
             />
           </div>
@@ -350,6 +353,29 @@ function HomeContent() {
           )}
         </div>
       </div>
+
+      {/* Pagination */}
+      {listingsData?.pagination && listingsData.pagination.pages > 1 && (
+        <div className="container mx-auto p-6 flex justify-center items-center gap-4">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page === 1}
+            className="px-4 py-2 bg-purple-600 text-white rounded-lg disabled:bg-gray-300 disabled:cursor-not-allowed hover:bg-purple-700 transition"
+          >
+            Previous
+          </button>
+          <span className="text-gray-700">
+            Page {page} of {listingsData.pagination.pages} ({listingsData.pagination.total} total)
+          </span>
+          <button
+            onClick={() => setPage((p) => Math.min(listingsData.pagination.pages, p + 1))}
+            disabled={page === listingsData.pagination.pages}
+            className="px-4 py-2 bg-purple-600 text-white rounded-lg disabled:bg-gray-300 disabled:cursor-not-allowed hover:bg-purple-700 transition"
+          >
+            Next
+          </button>
+        </div>
+      )}
 
       <OwnerCallToAction />
       <Footer />

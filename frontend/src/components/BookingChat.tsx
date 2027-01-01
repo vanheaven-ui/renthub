@@ -12,6 +12,7 @@ import {
 import {
   useInfiniteQuery,
   useQuery,
+  useMutation,
   useQueryClient,
   InfiniteData,
 } from "@tanstack/react-query";
@@ -100,22 +101,9 @@ const BookingChat = ({
     data?.pages.flatMap((page) => page.messages) ?? [];
   const groupedMessages = groupMessagesByDate(messages);
 
-  const markReadMutation = useQuery({
-    queryKey: ["markRead", bookingId],
-    queryFn: () => markMessagesAsRead(bookingId),
-    enabled: isReady,
-    retry: false,
+  const markReadMutation = useMutation({
+    mutationFn: () => markMessagesAsRead(bookingId),
   });
-
-  useEffect(() => {
-    if (!isReady) return;
-    markReadMutation.refetch();
-  }, [bookingId, isReady, markReadMutation]);
-
-  const markReadMutate = useRef(() => markReadMutation.refetch);
-  useEffect(() => {
-    markReadMutate.current = () => markReadMutation.refetch;
-  }, [markReadMutation]);
 
   useEffect(() => {
     if (markReadMutation.isSuccess) {
@@ -237,7 +225,7 @@ const BookingChat = ({
               if (markReadDebounceRef.current)
                 clearTimeout(markReadDebounceRef.current);
               markReadDebounceRef.current = setTimeout(() => {
-                markReadMutate.current();
+                markReadMutation.mutate();
                 markReadDebounceRef.current = null;
               }, 350);
             }
@@ -391,6 +379,7 @@ const BookingChat = ({
       senderId: user.id,
       receiverId: otherUserId,
       tempId,
+      clientId: `${user.id}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
     });
 
     if (typingTimeoutRef.current) {

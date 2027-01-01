@@ -1,6 +1,7 @@
 import { io as socketIOClient, Socket } from "socket.io-client";
 
 let socket: Socket;
+const joinedRooms = new Set<string>();
 
 // Connects/returns the existing socket. Does NOT add listeners here.
 export const connectSocket = (): Socket => {
@@ -15,8 +16,32 @@ export const connectSocket = (): Socket => {
       randomizationFactor: 0.5,
       transports: ["websocket"],
     });
+
+    // Re-join rooms on reconnect
+    socket.on("connect", () => {
+      joinedRooms.forEach((room) => {
+        socket.emit("joinBookingRoom", room);
+      });
+    });
+
+    // Clear tracking on disconnect
+    socket.on("disconnect", () => {
+      joinedRooms.clear();
+    });
   }
   return socket;
+};
+
+export const isRoomJoined = (room: string): boolean => {
+  return joinedRooms.has(room);
+};
+
+export const addJoinedRoom = (room: string) => {
+  joinedRooms.add(room);
+};
+
+export const removeJoinedRoom = (room: string) => {
+  joinedRooms.delete(room);
 };
 
 // Initializes the socket and returns the instance.
