@@ -6,15 +6,15 @@
 
 ## Current Phase
 
-**Status:** Phase 6: Public Pages - Complete
+**Status:** Phase 7: Operations - Complete
 
-**Branch:** `phase-06-public-pages`
+**Branch:** `phase-07-operations`
 
 ---
 
 ## Next Action
 
-User to commit and push Phase 6 changes.
+User to commit and push Phase 7 changes.
 
 ---
 
@@ -30,7 +30,7 @@ User to commit and push Phase 6 changes.
 || Phase 5: AI Search | Completed | 2026-12-31 | GEMINI_MODEL env, tool calling, streaming, Zod on AI routes, Socket.io fix |
 || fix/search-and-chat | Completed | 2027-01-02 | Message authorization, rate limits, room dedup, pagination |
 || Phase 6: Public Pages | Completed | 2027-01-02 | SSR home page, sitemap with approved listings, robots.txt, metadata, server-side JSON-LD, a11y labels |
-|| Phase 7: Operations | Not Started | - | Logging, Sentry, health checks |
+|| Phase 7: Operations | Completed | 2027-01-02 | Structured logging, Sentry error tracking, health endpoint, graceful shutdown, incident response |
 || Phase 8: Presentation | Not Started | - | README, diagrams, screenshots |
 
 ---
@@ -99,13 +99,28 @@ User to commit and push Phase 6 changes.
 - **Fallback/retry:** Initial data fetch with try/catch, fails gracefully without breaking build or page
 - **Sitemap:** Dynamic sitemap.ts with static pages and approved listings; returns static pages only if backend fails
 - **robots.txt:** Configured to allow public pages, disallow private/authenticated pages
-- **Metadata:** Added comprehensive Open Graph and Twitter Card metadata to layout.tsx
+- **Metadata:** Enhanced layout.tsx with comprehensive metadata
 - **Structured data:** Added JSON-LD structured data for listings in listing/[id]/page.tsx (server component, rendered in initial HTML)
 - **Next.js Image:** Already configured for Supabase image host in next.config.ts; added Image import for lightbox
 - **Next.js Link:** Already using Link component for internal navigation
 - **Loading states:** Already present in components (LoadingScreen, skeletons)
 - **Accessibility:** Added aria-labels to buttons in FilterPanel and BookingCard
 - **Mobile:** Existing responsive design maintained (FilterPanel already has isCompact prop)
+
+### Phase 7: Operations
+- **Structured logging:** Added pino and pino-http for structured logging with request IDs
+- **Sensitive data redaction:** Configured logger to redact passwords, tokens, cookies, OTPs, emails, message content
+- **Sentry backend:** Added @sentry/node for error tracking (DSN-based, personal data off, scrubs request bodies/cookies/auth headers/user emails)
+- **Sentry frontend:** Added @sentry/nextjs for error tracking (DSN-based, personal data off, scrubs request bodies/cookies/auth headers/user emails)
+  - Followed official Next.js manual setup for src/ projects: instrumentation-client.ts (client), sentry.server.config.ts (server), instrumentation.ts (in src/)
+  - Added data scrubbing to server config in beforeSend
+- **Health endpoint:** Created /health endpoint with database check (5s timeout), returns 200 or 503, no internal details
+- **Graceful shutdown:** Implemented shutdown with forced-exit timeout (10s), closes Socket.io, HTTP server, Prisma, runs only once
+- **Request ID middleware:** Added request ID generation for log correlation
+- **Socket.io logging:** Converted console.log/warn/error to structured logger
+- **Incident response:** Created doc/INCIDENT_RESPONSE.md with severity levels, response steps, rollback procedure
+- **Render tier:** Documented consideration - free tier with spin-down acceptable for current scale; Starter tier ($7/month) recommended for production when 24/7 uptime needed
+- **Tests:** Added operations.test.ts for health endpoint, logging redaction, Sentry configuration, and graceful shutdown (59 tests total)
 
 ---
 
@@ -130,6 +145,11 @@ User to commit and push Phase 6 changes.
 - Dynamic sitemap with force-dynamic to allow runtime fetching
 - JSON-LD must be in server component to appear in initial HTML (not via useEffect)
 - Listing page split: server component for metadata/JSON-LD, client component for interactivity
+- Pino logger requires redact paths for sensitive data; must list all sensitive fields
+- Sentry must scrub sensitive data in beforeSend; request bodies, cookies, auth headers, user emails
+- Sentry works without DSN (no error reporting) - app must build and run with no DSN
+- Socket.io must return io instance to allow graceful shutdown in server.ts
+- TypeScript may complain about undefined res.statusCode in pino-http callback - add default
 
 ---
 
@@ -146,4 +166,5 @@ None currently.
 - `phase-04-data-integrity` → `develop` (merged via develop, commit c944c1c)
 - `phase-05-ai-search` → `develop` (merged via develop)
 - `fix/search-and-chat` → `develop` (merged via develop)
-- `phase-06-public-pages` → `develop` (pending commit)
+- `phase-06-public-pages` → `develop` (merged via develop)
+- `phase-07-operations` → `develop` (pending commit)

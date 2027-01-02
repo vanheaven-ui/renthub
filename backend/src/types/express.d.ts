@@ -1,9 +1,7 @@
-import type { Server as SocketIOServer } from 'socket.io';
+import { IncomingMessage } from "http";
 
-declare global {
-  namespace Express {
-    interface Request {
-      io?: SocketIOServer;
-    }
+declare module "http" {
+  interface IncomingMessage {
+    id?: string;
   }
 }

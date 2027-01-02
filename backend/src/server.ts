@@ -4,6 +4,7 @@ import helmet from "helmet";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 import http from "http";
+import { randomUUID } from "crypto";
 import { initSocket } from "./socket";
 import authRoutes from "./routes/authRoutes";
 import listingRoutes from "./routes/listingRoutes";
@@ -15,6 +16,9 @@ import messageRoutes from "./routes/messageRoutes";
 import userRoutes from "./routes/userRoutes";
 import aiRoutes from "./routes/aiRoutes";
 import { prisma } from "./lib/prisma";
+import { logger } from "./lib/logger";
+import pinoHttp from "pino-http";
+import { Sentry } from "./sentry";
 
 dotenv.config();
 
@@ -82,13 +86,34 @@ app.use(helmet({
   xContentTypeOptions: true,
 }));
 
+// Request ID middleware
+app.use((req, res, next) => {
+  req.id = req.headers["x-request-id"] as string || randomUUID();
+  res.setHeader("x-request-id", req.id);
+  next();
+});
+
+// Structured logging with pino-http
+app.use(pinoHttp({
+  logger,
+  customLogLevel: (res, err) => {
+    const statusCode = res.statusCode || 200;
+    if (statusCode >= 500) return "error";
+    if (statusCode >= 400) return "warn";
+    return "info";
+  },
+  customProps: (req, res) => ({
+    requestId: req.id,
+  }),
+}));
+
 // Core middleware
 app.use(express.json());
 app.use(cookieParser());
 
 // HTTP + Socket setup
 const server = http.createServer(app);
-initSocket(server);
+const io = initSocket(server);
 
 // Routes
 app.use("/api/auth", authRoutes);
@@ -101,7 +126,22 @@ app.use("/api/bookings", messageRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/ai", aiRoutes);
 
-// Health check endpoint
+// Health check endpoint with database check
+app.get("/health", async (req, res) => {
+  try {
+    // Check database connectivity with timeout
+    const dbCheck = await Promise.race([
+      prisma.$queryRaw`SELECT 1`,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Database timeout")), 5000)),
+    ]);
+    
+    res.status(200).json({ status: "ok" });
+  } catch (error) {
+    res.status(503).json({ status: "error" });
+  }
+});
+
+// Root endpoint (keep existing)
 app.get("/", (_req, res) => {
   res.status(200).json({
     message: "RentHub API is live and running!",
@@ -115,20 +155,70 @@ app.get("/", (_req, res) => {
 // Start server
 const PORT = process.env.PORT || 5000;
 const serverInstance = server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT} [${process.env.NODE_ENV || "development"}]`);
+  logger.info(`Server running on port ${PORT} [${process.env.NODE_ENV || "development"}]`);
 });
 
-//  Graceful Shutdown Handling (Centralized) ---
+// Graceful Shutdown Handling (run only once, with forced-exit timeout)
+let isShuttingDown = false;
+const SHUTDOWN_TIMEOUT = 10000; // 10 seconds
+
 const shutdown = async () => {
-  console.log("Shutting down gracefully...");
-  await prisma.$disconnect();
-  serverInstance.close(() => {
-    console.log("HTTP server closed.");
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  
+  logger.info("Shutting down gracefully...");
+  
+  // Force exit after timeout
+  const forceExit = setTimeout(() => {
+    logger.error("Forced exit after timeout");
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT);
+
+  try {
+    // Close Socket.io
+    if (io) {
+      await new Promise<void>((resolve) => {
+        io.close(() => {
+          logger.info("Socket.io closed");
+          resolve();
+        });
+      });
+    }
+
+    // Close HTTP server
+    await new Promise<void>((resolve) => {
+      serverInstance.close(() => {
+        logger.info("HTTP server closed");
+        resolve();
+      });
+    });
+
+    // Disconnect Prisma
+    await prisma.$disconnect();
+    logger.info("Prisma disconnected");
+
+    clearTimeout(forceExit);
     process.exit(0);
-  });
+  } catch (error) {
+    logger.error({ error }, "Error during shutdown");
+    clearTimeout(forceExit);
+    process.exit(1);
+  }
 };
 
 // Handle common shutdown signals
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 process.on("beforeExit", shutdown);
+
+// Handle uncaught errors
+process.on("uncaughtException", (error) => {
+  logger.error({ error }, "Uncaught exception");
+  Sentry.captureException(error);
+  shutdown();
+});
+
+process.on("unhandledRejection", (reason, promise) => {
+  logger.error({ reason, promise }, "Unhandled rejection");
+  Sentry.captureException(reason);
+});
