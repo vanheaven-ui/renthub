@@ -1,18 +1,19 @@
 import { describe, it, expect } from '@jest/globals';
 import * as fs from 'fs';
 import * as path from 'path';
+import { randomUUID } from 'crypto';
 
 describe('Operations - Health, Logging, Shutdown', () => {
   describe('Request ID Generation', () => {
     it('should generate valid UUID format', () => {
-      const requestId = crypto.randomUUID();
+      const requestId = randomUUID();
       expect(requestId).toHaveLength(36);
       expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     });
 
     it('should generate different IDs for each request', () => {
-      const id1 = crypto.randomUUID();
-      const id2 = crypto.randomUUID();
+      const id1 = randomUUID();
+      const id2 = randomUUID();
       expect(id1).not.toBe(id2);
     });
   });
