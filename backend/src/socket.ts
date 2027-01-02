@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import * as cookie from "cookie";
 import { prisma } from "./lib/prisma";
 import { JWT_SECRET } from "./lib/jwt";
+import { logger } from "./lib/logger";
 
 // Parse CORS_ORIGINS from environment (same as server.ts)
 function getCorsOrigins(): string[] {
@@ -22,7 +23,12 @@ if (!FRONTEND_URL) {
   if (process.env.NODE_ENV === "production") {
     throw new Error("FRONTEND_URL env var is required in production");
   }
-  console.warn("FRONTEND_URL not set — defaulting to http://localhost:3000");
+  logger.warn("FRONTEND_URL not set — defaulting to http://localhost:3000");
+}
+
+// Redact message content from logs
+function redactMessage(content: string): string {
+  return "[REDACTED]";
 }
 const COOKIE_NAME = process.env.AUTH_COOKIE_NAME || "token";
 
@@ -91,7 +97,9 @@ const sendOnlineStatusToBooking = async (
 };
 
 export const initSocket = (httpServer: HttpServer): Server => {
-  if (io) return io;
+  if (io) {
+    return io;
+  }
 
   const allowedOrigins = getCorsOrigins();
 
@@ -109,7 +117,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
     pingInterval: 25000,
   });
 
-  console.log("⚙️ Socket.IO initialized with allowed origins:", allowedOrigins);
+  logger.info({ allowedOrigins }, "Socket.IO initialized");
 
   // --- Authentication Middleware
   io.use((socket, next) => {
@@ -125,14 +133,14 @@ export const initSocket = (httpServer: HttpServer): Server => {
       socket.data.userId = decoded.userId;
       next();
     } catch (err) {
-      console.error("[SOCKET] Auth error:", err);
+      logger.error({ err }, "[SOCKET] Auth error");
       next(new Error("Authentication error"));
     }
   });
 
   io.on("connection", (socket) => {
     const userId: string = socket.data.userId;
-    console.log(`🟢 User connected: ${userId} (socket ${socket.id})`);
+    logger.info(`User connected: ${userId} (socket ${socket.id})`);
 
     // Track user sockets
     if (!activeUsers.has(userId)) activeUsers.set(userId, new Set());
@@ -152,14 +160,14 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
         if (!booking) return;
         if (booking.ownerId !== userId && booking.renterId !== userId) {
-          console.warn(`[SOCKET] User ${userId} tried to join booking ${bookingId} without authorization`);
+          logger.warn(`User ${userId} tried to join booking ${bookingId} without authorization`);
           return;
         }
 
         socket.join(bookingId);
-        console.log(`[SERVER] ${userId} joined booking room ${bookingId}`);
+        logger.info(`User ${userId} joined booking room ${bookingId}`);
       } catch (err) {
-        console.error("❌ joinBookingRoom error:", err);
+        logger.error({ err }, "joinBookingRoom error");
       }
     });
 
@@ -167,7 +175,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
     socket.on("leaveRoom", (room: string) => {
       if (room) {
         socket.leave(room);
-        console.log(`[SERVER] ${userId} left room ${room}`);
+        logger.info(`User ${userId} left room ${room}`);
       }
     });
 
@@ -291,7 +299,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
           lastSeen.set(senderId, new Date().toISOString());
         } catch (err) {
-          console.error("❌ Message DB error:", err);
+          logger.error({ err }, "Message DB error");
           socket.emit("sendMessageError", {
             error: "Failed to save message",
             tempId,
@@ -324,7 +332,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
             where: { bookingId, receiverId, read: false },
             data: { read: true, readAt: new Date() },
           });
-          console.log(`[SERVER] ${result.count} messages marked as read`);
+          logger.info(`${result.count} messages marked as read`);
 
           // Emit updated count from database
           const count = await prisma.message.count({
@@ -332,7 +340,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
           });
           io.to(receiverId).emit("updateUnreadCount", { bookingId, count });
         } catch (err) {
-          console.error("❌ markMessagesAsRead DB error:", err);
+          logger.error({ err }, "markMessagesAsRead DB error");
         }
         lastSeen.set(receiverId, new Date().toISOString());
       }
@@ -342,7 +350,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
     socket.on("joinBookingRoom", async (bookingId: string) => {
       if (!bookingId) return;
       socket.join(bookingId);
-      console.log(`[SERVER] ${userId} joined ${bookingId}`);
+      logger.info(`User ${userId} joined ${bookingId}`);
 
       // Send online status to the other participant only
       await sendOnlineStatusToBooking(bookingId, userId, true);
@@ -382,12 +390,12 @@ export const initSocket = (httpServer: HttpServer): Server => {
         }
       }
 
-      console.log(`🔴 User disconnected: ${userId} (${socket.id})`);
+      logger.info(`User disconnected: ${userId} (${socket.id})`);
     });
   });
 
   io.engine.on("connection_error", (err) => {
-    console.error("⚠️ Socket engine connection error:", err);
+    logger.error({ err }, "Socket engine connection error");
   });
 
   return io;
