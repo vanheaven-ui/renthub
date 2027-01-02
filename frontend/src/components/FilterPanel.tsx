@@ -117,12 +117,14 @@ const FilterPanel = ({
           />
           <button
             onClick={applyFilters}
+            aria-label="Apply filters"
             className="px-6 py-2 bg-purple-600 text-white rounded-2xl shadow hover:bg-purple-700 transition"
           >
             Apply
           </button>
           <button
             onClick={clearFilters}
+            aria-label="Clear all filters"
             className="px-6 py-2 bg-gray-300 text-gray-700 rounded-2xl shadow hover:bg-gray-400 transition"
           >
             Clear
