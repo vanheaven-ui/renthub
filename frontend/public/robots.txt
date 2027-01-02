@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /booking/
+Disallow: /listing/create
+Disallow: /listing/*/edit
+Disallow: /listing/*/manage
+Disallow: /login
+Disallow: /register
+Disallow: /owner-guide
+
+Sitemap: https://renthub.vercel.app/sitemap.xml

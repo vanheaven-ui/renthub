@@ -10,8 +10,23 @@ import ErrorBoundary from "../components/ErrorBoundary";
 const dmSans = DM_Sans({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "RentHub",
-  description: "Find your next perfect rental home.",
+  title: "RentHub - Find Your Perfect Rental Home in Uganda",
+  description: "Curated short-term rentals in Uganda, secured with local Mobile Money and supported by 24/7 AI assistance. Find apartments, houses, villas, and more.",
+  keywords: "rentals, Uganda, short-term rentals, apartments, houses, vacation rentals, accommodation",
+  authors: [{ name: "RentHub" }],
+  openGraph: {
+    title: "RentHub - Find Your Perfect Rental Home in Uganda",
+    description: "Curated short-term rentals in Uganda, secured with local Mobile Money and supported by 24/7 AI assistance.",
+    url: "https://renthub.vercel.app",
+    siteName: "RentHub",
+    locale: "en_US",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "RentHub - Find Your Perfect Rental Home in Uganda",
+    description: "Curated short-term rentals in Uganda, secured with local Mobile Money and supported by 24/7 AI assistance.",
+  },
 };
 
 export default function RootLayout({

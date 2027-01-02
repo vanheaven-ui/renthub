@@ -1,36 +1,37 @@
 # RentHub Improvement Progress
 
-**Last Updated:** 2026-12-31
+**Last Updated:** 2027-01-02
 
 ---
 
 ## Current Phase
 
-**Status:** Phase 5: AI Search - Complete
+**Status:** Phase 6: Public Pages - Complete
 
-**Branch:** `phase-05-ai-search`
+**Branch:** `phase-06-public-pages`
 
 ---
 
 ## Next Action
 
-User to commit and push Phase 5 changes.
+User to commit and push Phase 6 changes.
 
 ---
 
 ## Phase History
 
-| Phase | Status | Date | Notes |
-|-------|--------|------|-------|
-| Pre-requisite | Deferred | - | Separate development environment (deferred to after security phases) |
-| Phase 1: Urgent Fixes | Completed | 2026-12-26 | JWT secret, public email, listing status (commit 4eaa7ec) |
-| Phase 2: Build + Tests + CI | Completed | 2026-12-26 | Jest tests, GitHub Actions CI (commit 4eaa7ec) |
-| Phase 3: Security | Completed | 2026-12-30 | CSRF origin allow-list, Zod validation (auth only), rate limits, upload validation, Helmet, CORS allow-list (commit 91ba3a9) |
-| Phase 4: Data Integrity | Completed | 2026-12-31 | Price snapshot, composite index, timezone documentation (commit c944c1c) |
-| Phase 5: AI Search | Completed | 2026-12-31 | GEMINI_MODEL env, tool calling, streaming, Zod on AI routes, Socket.io fix |
-| Phase 6: Public Pages | Not Started | - | SSR, SEO, a11y |
-| Phase 7: Operations | Not Started | - | Logging, Sentry, health checks |
-| Phase 8: Presentation | Not Started | - | README, diagrams, screenshots |
+|| Phase | Status | Date | Notes |
+||-------|--------|------|-------|
+|| Pre-requisite | Deferred | - | Separate development environment (deferred to after security phases) |
+|| Phase 1: Urgent Fixes | Completed | 2026-12-26 | JWT secret, public email, listing status (commit 4eaa7ec) |
+|| Phase 2: Build + Tests + CI | Completed | 2026-12-26 | Jest tests, GitHub Actions CI (commit 4eaa7ec) |
+|| Phase 3: Security | Completed | 2026-12-30 | CSRF origin allow-list, Zod validation (auth only), rate limits, upload validation, Helmet, CORS allow-list (commit 91ba3a9) |
+|| Phase 4: Data Integrity | Completed | 2026-12-31 | Price snapshot, composite index, timezone documentation (commit c944c1c) |
+|| Phase 5: AI Search | Completed | 2026-12-31 | GEMINI_MODEL env, tool calling, streaming, Zod on AI routes, Socket.io fix |
+|| fix/search-and-chat | Completed | 2027-01-02 | Message authorization, rate limits, room dedup, pagination |
+|| Phase 6: Public Pages | Completed | 2027-01-02 | SSR home page, sitemap with approved listings, robots.txt, metadata, server-side JSON-LD, a11y labels |
+|| Phase 7: Operations | Not Started | - | Logging, Sentry, health checks |
+|| Phase 8: Presentation | Not Started | - | README, diagrams, screenshots |
 
 ---
 
@@ -79,6 +80,33 @@ User to commit and push Phase 5 changes.
 - Added 10 eval tests (dev only, excluded from CI via jest.config.evals.js)
 - Updated test setup to use gemini-3.5-flash-lite
 
+### fix/search-and-chat
+- Message authorization: booking participant checks on HTTP and Socket.io
+- Rate limits: per-endpoint per-minute (read 120, mark-read 60, send 30)
+- Socket.io rate limiting: 30 sends/minute per user
+- Room deduplication: check if already joined before emitting
+- Disconnect cleanup: clear room tracking on disconnect
+- Pagination: added page state and UI
+- Category selection: no longer clears other filters
+- Price validation: min/max validation with alert
+- Search/location: added maxLength (200/100)
+- Unread counts: fixed cache key to prevent stale updates
+- 429 handling: console warning instead of blocking toast
+- Client message ID: added for duplicate prevention
+
+### Phase 6: Public Pages
+- **Server-rendered home page:** Split into server component (page.tsx) and client component (HomeClient.tsx)
+- **Fallback/retry:** Initial data fetch with try/catch, fails gracefully without breaking build or page
+- **Sitemap:** Dynamic sitemap.ts with static pages and approved listings; returns static pages only if backend fails
+- **robots.txt:** Configured to allow public pages, disallow private/authenticated pages
+- **Metadata:** Added comprehensive Open Graph and Twitter Card metadata to layout.tsx
+- **Structured data:** Added JSON-LD structured data for listings in listing/[id]/page.tsx (server component, rendered in initial HTML)
+- **Next.js Image:** Already configured for Supabase image host in next.config.ts; added Image import for lightbox
+- **Next.js Link:** Already using Link component for internal navigation
+- **Loading states:** Already present in components (LoadingScreen, skeletons)
+- **Accessibility:** Added aria-labels to buttons in FilterPanel and BookingCard
+- **Mobile:** Existing responsive design maintained (FilterPanel already has isCompact prop)
+
 ---
 
 ## Lessons Learned
@@ -96,6 +124,12 @@ User to commit and push Phase 5 changes.
 - FunctionResponse is a class, not a utility function in v1.22.0
 - Eval tests converted to JS to avoid TypeScript strict typing issues with Prisma mocks
 - Eval tests use a separate Jest config (jest.config.evals.js) to exclude from CI
+- Sitemap conflicting with page directory - removed conflicting sitemap/page.tsx
+- Server component with client-side interactivity requires splitting into separate files
+- Initial data fetch in server component must handle backend failures gracefully
+- Dynamic sitemap with force-dynamic to allow runtime fetching
+- JSON-LD must be in server component to appear in initial HTML (not via useEffect)
+- Listing page split: server component for metadata/JSON-LD, client component for interactivity
 
 ---
 
@@ -110,4 +144,6 @@ None currently.
 - `phase-safety-net-ai-planning` → `develop` (merged, commit 4eaa7ec)
 - `phase-03-security` → `develop` (merged via develop, commit 91ba3a9)
 - `phase-04-data-integrity` → `develop` (merged via develop, commit c944c1c)
-- `phase-05-ai-search` → `develop` (in progress, pending commit)
+- `phase-05-ai-search` → `develop` (merged via develop)
+- `fix/search-and-chat` → `develop` (merged via develop)
+- `phase-06-public-pages` → `develop` (pending commit)

@@ -193,6 +193,20 @@ export const getListingById = async (id: string): Promise<Listing> => {
   return res.data;
 };
 
+// Server-side friendly version for SSR (no cookies, public endpoint)
+export const getListingByIdSSR = async (id: string): Promise<Listing> => {
+  const API_BASE = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+  const res = await fetch(`${API_BASE}/api/listings/${id}`, {
+    cache: "no-store",
+  });
+  
+  if (!res.ok) {
+    throw new Error(`Failed to fetch listing: ${res.status}`);
+  }
+  
+  return res.json();
+};
+
 export const createListing = async (formData: FormData): Promise<Listing> => {
   const { data } = await api.post<{ data: Listing }>(
     "/api/listings",
